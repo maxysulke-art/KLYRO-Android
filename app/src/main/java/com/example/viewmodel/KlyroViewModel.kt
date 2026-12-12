@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import com.example.data.AspectFormat
 import com.example.data.ClipExportResult
 import com.example.data.MediaRepository
+import com.example.domain.YouTubeParser
 import com.maglev.engine.MaglevDownloadState
 import com.maglev.engine.MaglevDownloaderEngine
 import kotlinx.coroutines.CancellationException
@@ -142,7 +143,11 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
       return
     }
 
-    val videoId = extractYouTubeId(trimmedUrl) ?: "klyroClip01"
+    val videoId = extractYouTubeId(trimmedUrl)
+    if (videoId == null) {
+      _plannerState.update { it.copy(errorMessage = "Enter a valid YouTube video URL.") }
+      return
+    }
     val clipLink = "https://youtu.be/$videoId?t=$startSec&end=$endSec"
     _plannerState.update {
       it.copy(
@@ -164,11 +169,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
-  private fun extractYouTubeId(url: String): String? {
-    val vParam = Regex("[?&]v=([A-Za-z0-9_-]{6,})").find(url)?.groupValues?.getOrNull(1)
-    if (vParam != null) return vParam
-    return Regex("youtu\\.be/([A-Za-z0-9_-]{6,})").find(url)?.groupValues?.getOrNull(1)
-  }
+  private fun extractYouTubeId(url: String): String? =
+    YouTubeParser.extractYouTubeId(url)
 
   // --- Maglev Downloader ---
 
