@@ -136,7 +136,8 @@ fun HomeScreen(
                 accentColor = KlyroPurpleSoft,
                 onClick = onNavigateToMaglev,
                 modifier = Modifier.weight(1f).testTag("tool_maglev_downloader"),
-              )              ToolLaunchCard(
+              )
+              ToolLaunchCard(
                 title = "Clip Maker",
                 subtitle = "Create clips from YouTube videos",
                 tag = "CLIP",
