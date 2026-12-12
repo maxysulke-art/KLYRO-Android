@@ -53,7 +53,7 @@ data class YouTubePlannerState(
 )
 
 data class MaglevDownloaderState(
-  val urlInput: String = "https://youtu.be/klyro_demo_reel?t=18",
+  val urlInput: String = "",
   val selectedQuality: VideoQuality = VideoQuality.FHD_1080,
   val status: TaskProgressStatus = TaskProgressStatus.IDLE,
   val progress: Float = 0f,
@@ -64,7 +64,7 @@ data class MaglevDownloaderState(
 )
 
 data class Mp4ImporterState(
-  val urlInput: String = "https://cdn.klyro.studio/samples/alpine_twilight_1080p.mp4",
+  val urlInput: String = "",
   val status: TaskProgressStatus = TaskProgressStatus.IDLE,
   val progress: Float = 0f,
   val downloadedMb: String = "0.0 MB",
