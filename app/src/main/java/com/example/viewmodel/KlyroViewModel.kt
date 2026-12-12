@@ -193,7 +193,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         availableQualities = if (cachedFormatsMatch) state.availableQualities else emptyList(),
         audioOnlyAvailable = if (cachedFormatsMatch) state.audioOnlyAvailable else false,
         resolvedTitle = if (cachedFormatsMatch) state.resolvedTitle else "",
-        selectedQualityHeight = if (cachedFormatsMatch) state.selectedQualityHeight else 1080,
+        selectedQualityHeight = if (cachedFormatsMatch) state.selectedQualityHeight ?: state.availableQualities.firstOrNull()?.height ?: 1080 else 1080,
         status = TaskProgressStatus.IDLE,
         progress = 0f,
         isClipProcessing = false,
