@@ -5,25 +5,17 @@ import androidx.compose.foundation.BorderStroke
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,8 +35,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,7 +53,6 @@ import androidx.compose.ui.Modifier
 
 
 
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 
@@ -71,7 +60,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
 
 import com.example.model.SampleKlyroCatalog
 import com.example.model.YouTubePlannerState
@@ -96,7 +84,6 @@ import com.example.ui.theme.KlyroTextPrimary
 import com.example.ui.theme.KlyroTextSecondary
 import com.example.ui.theme.KlyroVoid
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun YouTubePlannerScreen(
   state: YouTubePlannerState,
@@ -334,7 +321,6 @@ private fun YouTubeEmbeddedPreview(
   endSeconds: Int,
   modifier: Modifier = Modifier,
 ) {
-  val context = LocalContext.current
   val unavailable = remember(videoId) { mutableStateOf(false) }
   val start = startSeconds.coerceAtLeast(0)
   val end = endSeconds.takeIf { it > start } ?: (start + 1)
@@ -351,17 +337,18 @@ private fun YouTubeEmbeddedPreview(
         <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
         <style>html,body,#player{margin:0;width:100%;height:100%;background:#000;overflow:hidden}</style></head>
         <body><div id="player"></div><script>
-        var player;
+        var player; var playerReady=false;
         function onYouTubeIframeAPIReady(){
           player=new YT.Player('player',{width:'100%',height:'100%',videoId:'$videoId',
             playerVars:{playsinline:1,controls:1,rel:0,fs:1,start:$start,end:$end},
             events:{
-              onReady:function(e){e.target.seekTo($start,true);},
+              onReady:function(e){playerReady=true;e.target.seekTo($start,true);},
               onError:function(e){try{KlyroBridge.onPlayerError(e.data);}catch(ignore){}}
             }});
         }
         var tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';
         document.head.appendChild(tag);
+        setTimeout(function(){if(!playerReady){try{KlyroBridge.onPlayerError(-1);}catch(ignore){}}},12000);
         </script></body></html>
       """.trimIndent()
     }
