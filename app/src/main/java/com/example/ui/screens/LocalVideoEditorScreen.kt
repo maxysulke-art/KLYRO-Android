@@ -78,6 +78,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.delay
 import com.example.model.AspectRatioOption
 import com.example.model.LocalEditorState
 import com.example.model.SampleKlyroCatalog
@@ -126,13 +127,19 @@ fun LocalVideoEditorScreen(
   DisposableEffect(player) {
     onDispose { player?.release() }
   }
-  LaunchedEffect(player, state.isPlaying, state.trimStartSeconds) {
+  LaunchedEffect(player, state.isPlaying, state.trimStartSeconds, state.trimEndSeconds) {
     if (player != null) {
       if (state.isPlaying) {
-        if (player.currentPosition < (state.trimStartSeconds * 1000f).toLong()) {
-          player.seekTo((state.trimStartSeconds * 1000f).toLong())
-        }
+        val startMs = (state.trimStartSeconds * 1000f).toLong()
+        val endMs = (state.trimEndSeconds * 1000f).toLong()
+        player.seekTo(startMs)
         player.play()
+        while (true) {
+          delay(80L)
+          if (endMs > startMs && player.currentPosition >= endMs) {
+            player.seekTo(startMs)
+          }
+        }
       } else {
         player.pause()
       }
@@ -629,7 +636,7 @@ fun LocalVideoEditorScreen(
         )
 
         PrototypeNoticeBanner(
-          text = "Device video picker uses Android Photo Picker. Trim, crop & aspect preview require native Media3 Transformer for real rendering.",
+          text = "Imported videos preview locally with ExoPlayer. Media3 Transformer renders the selected trim and crop.",
           modifier = Modifier.padding(bottom = 12.dp),
         )
       }
