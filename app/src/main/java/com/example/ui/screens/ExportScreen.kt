@@ -331,7 +331,7 @@ fun ExportScreen(
         }
 
         PrototypeNoticeBanner(
-          text = "Export progress and Movies/KLYRO destination are simulated in this UI prototype. Connect Android Media3 Transformer and MediaStore APIs to write real MP4 files.",
+          text = "Media3 renders an MP4 on your device. Save the completed clip to Movies/KLYRO using Android MediaStore.",
           modifier = Modifier.padding(bottom = 12.dp),
         )
       }
