@@ -451,7 +451,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
     val startStr = SampleKlyroCatalog.formatSeconds(ed.trimStartSeconds.toInt())
     val endStr = SampleKlyroCatalog.formatSeconds(ed.trimEndSeconds.toInt())
     val duration = (ed.trimEndSeconds - ed.trimStartSeconds).toInt().coerceAtLeast(1)
-    val baseName = ed.clipTitle.substringBeforeLast(".")
+    val baseName = ed.clipTitle.substringBeforeLast(".").replace(Regex("[^A-Za-z0-9._-]"), "_").take(80).ifBlank { "clip" }
     val outName = "KLYRO_${baseName}_cut.mp4"
     _exportState.value =
       ExportState(
@@ -491,7 +491,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
           AspectRatioOption.LANDSCAPE_16_9 -> AspectFormat.RATIO_16_9
           AspectRatioOption.SQUARE_1_1 -> AspectFormat.RATIO_1_1
         }
-        val outputName = "KLYRO_" + editor.clipTitle.substringBeforeLast(".") + "_cut.mp4"
+        val baseName = editor.clipTitle.substringBeforeLast(".").replace(Regex("[^A-Za-z0-9._-]"), "_").take(80).ifBlank { "clip" }
+        val outputName = "KLYRO_" + baseName + "_cut.mp4"
         val result = mediaRepository.exportClip(
           sourceUri = uri,
           startMs = (editor.trimStartSeconds * 1000f).toLong(),
