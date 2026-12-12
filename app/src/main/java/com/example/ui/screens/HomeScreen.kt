@@ -306,7 +306,7 @@ private fun StudioHeroCard(onQuickLaunchDownloader: () -> Unit) {
         }
 
         Surface(
-          onClick = onQuickLaunchEditor,
+          onClick = onQuickLaunchDownloader,
           shape = RoundedCornerShape(14.dp),
           color = KlyroPurple,
           modifier = Modifier.testTag("hero_launch_editor_button"),
@@ -316,7 +316,7 @@ private fun StudioHeroCard(onQuickLaunchDownloader: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Icon(
-              imageVector = Icons.Rounded.ContentCut,
+              imageVector = Icons.Rounded.Download,
               contentDescription = null,
               tint = KlyroVoid,
               modifier = Modifier.size(18.dp),
