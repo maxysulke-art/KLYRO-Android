@@ -56,13 +56,17 @@ data class YouTubePlannerState(
 
 data class MaglevDownloaderState(
   val urlInput: String = "",
-  val selectedQuality: VideoQuality = VideoQuality.FHD_1080,
+  val availableQualities: List<MaglevQuality> = emptyList(),
+  val selectedQualityHeight: Int? = 1080,
+  val audioOnlyAvailable: Boolean = false,
+  val isResolvingFormats: Boolean = false,
+  val resolvedTitle: String = "",
   val status: TaskProgressStatus = TaskProgressStatus.IDLE,
   val progress: Float = 0f,
   val speedLabel: String = "0.0 MB/s",
   val etaLabel: String = "--",
   val downloadedLabel: String = "0 MB",
-  val statusMessage: String = "Ready to queue Maglev preview job",
+  val statusMessage: String = "Paste a video URL, then check its available qualities.",
 )
 
 data class Mp4ImporterState(
