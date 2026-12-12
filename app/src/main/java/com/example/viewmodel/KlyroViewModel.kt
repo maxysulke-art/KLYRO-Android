@@ -44,6 +44,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   private var latestImportedUri: Uri? = null
   private var latestExport: ClipExportResult? = null
   private var activeMaglevDownloadId: String? = null
+  private var pendingClipStartSeconds: Float? = null
+  private var pendingClipEndSeconds: Float? = null
 
   private val _recentProjects = MutableStateFlow(SampleKlyroCatalog.recentProjects)
   val recentProjects: StateFlow<List<RecentProject>> = _recentProjects.asStateFlow()
@@ -158,13 +160,21 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun sendClipToMaglev() {
-    val link = _plannerState.value.generatedClipLink ?: _plannerState.value.urlInput
+    val planner = _plannerState.value
+    val start = SampleKlyroCatalog.parseTimestampToSeconds(planner.startTimestamp)
+    val end = SampleKlyroCatalog.parseTimestampToSeconds(planner.endTimestamp)
+    if (start == null || end == null || end <= start || extractYouTubeId(planner.urlInput) == null) {
+      _plannerState.update { it.copy(errorMessage = "Enter a valid YouTube URL and a valid start/end range first.") }
+      return
+    }
+    pendingClipStartSeconds = start.toFloat()
+    pendingClipEndSeconds = end.toFloat()
     _maglevState.update {
       it.copy(
-        urlInput = link,
+        urlInput = planner.urlInput.trim(),
         status = TaskProgressStatus.IDLE,
         progress = 0f,
-        statusMessage = "Clip link loaded from YouTube Planner",
+        statusMessage = "Original video loaded. The selected time range will be applied in the editor.",
       )
     }
   }
