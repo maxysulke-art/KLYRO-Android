@@ -208,7 +208,7 @@ class MediaRepository(private val context: Context) {
         val height = ((top - bottom) / zoom).coerceIn(0.05f, 2f)
         val baseCenterX = (left + right) / 2f
         val baseCenterY = (bottom + top) / 2f
-        val centerX = (baseCenterX + offsetX.coerceIn(-1f, 1f) * (1f - width / 2f))
+        val centerX = (baseCenterX - offsetX.coerceIn(-1f, 1f) * (1f - width / 2f))
             .coerceIn(-1f + width / 2f, 1f - width / 2f)
         val centerY = (baseCenterY - offsetY.coerceIn(-1f, 1f) * (1f - height / 2f))
             .coerceIn(-1f + height / 2f, 1f - height / 2f)
