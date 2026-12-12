@@ -108,6 +108,7 @@ data class ExportState(
   val savedToMoviesFolder: Boolean = false,
   val targetPath: String = "Movies/KLYRO/KLYRO_Shinjuku_Edit.mp4",
   val shareTriggered: Boolean = false,
+  val exportedFilePath: String? = null,
 )
 
 object SampleKlyroCatalog {
