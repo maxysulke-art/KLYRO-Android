@@ -78,6 +78,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import com.example.model.AspectRatioOption
 import com.example.model.LocalEditorState
@@ -116,6 +119,7 @@ fun LocalVideoEditorScreen(
   onExport: () -> Unit,
 ) {
   val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
   val player = remember(state.pickedVideoUri) {
     state.pickedVideoUri?.let { uriString ->
       ExoPlayer.Builder(context).build().apply {
@@ -126,6 +130,17 @@ fun LocalVideoEditorScreen(
   }
   DisposableEffect(player) {
     onDispose { player?.release() }
+  }
+  DisposableEffect(player, lifecycleOwner, state.isPlaying) {
+    val observer = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_STOP -> player?.pause()
+        Lifecycle.Event.ON_START -> if (state.isPlaying) player?.play()
+        else -> Unit
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
   LaunchedEffect(player, state.isPlaying, state.trimStartSeconds, state.trimEndSeconds) {
     if (player != null) {
