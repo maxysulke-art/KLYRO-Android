@@ -1,6 +1,16 @@
 package com.example.viewmodel
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import android.net.Uri
+import android.webkit.URLUtil
+import androidx.lifecycle.AndroidViewModel
+import com.example.data.AspectFormat
+import com.example.data.ClipExportResult
+import com.example.data.MediaRepository
+import com.maglev.engine.MaglevDownloadState
+import com.maglev.engine.MaglevDownloaderEngine
+import kotlinx.coroutines.flow.collect
+import java.util.Locale
 import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.model.AspectRatioOption
@@ -29,7 +39,11 @@ import kotlinx.coroutines.launch
  * OkHttp streaming importer, and Maglev download engine) are intentionally isolated behind
  * simulation coroutines and clearly marked for future replacement.
  */
-class KlyroViewModel : ViewModel() {
+class KlyroViewModel(application: Application) : AndroidViewModel(application) {
+  private val mediaRepository = MediaRepository(application.applicationContext)
+  private var latestImportedUri: Uri? = null
+  private var latestExport: ClipExportResult? = null
+  private var activeMaglevDownloadId: String? = null
 
   private val _recentProjects = MutableStateFlow(SampleKlyroCatalog.recentProjects)
   val recentProjects: StateFlow<List<RecentProject>> = _recentProjects.asStateFlow()
