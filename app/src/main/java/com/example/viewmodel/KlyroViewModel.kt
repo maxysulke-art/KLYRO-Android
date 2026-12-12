@@ -68,6 +68,32 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   private var playbackJob: Job? = null
   private var exportJob: Job? = null
 
+  private fun loadLocalVideo(uri: Uri, overrideName: String? = null) {
+    viewModelScope.launch {
+      runCatching { mediaRepository.extractVideoMetadata(uri) }
+        .onSuccess { metadata ->
+          val durationSeconds = (metadata.durationMs / 1000f).coerceAtLeast(1f)
+          _editorState.update { state ->
+            state.copy(
+              clipTitle = overrideName ?: metadata.displayName,
+              sourceDescription = "Local video • " + metadata.width + "×" + metadata.height,
+              pickedVideoUri = uri.toString(),
+              totalDurationSeconds = durationSeconds.toInt().coerceAtLeast(1),
+              trimStartSeconds = 0f,
+              trimEndSeconds = durationSeconds,
+              playheadSeconds = 0f,
+              isPlaying = false
+            )
+          }
+        }
+        .onFailure { error ->
+          _editorState.update {
+            it.copy(sourceDescription = "Could not open video: " + (error.message ?: "Unsupported file"))
+          }
+        }
+    }
+  }
+
   // --- YouTube Planner ---
 
   fun updatePlannerUrl(url: String) {
@@ -317,16 +343,9 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun onDeviceVideoPicked(uriString: String, displayName: String?) {
-    playbackJob?.cancel()
-    val safeName = displayName?.ifBlank { null } ?: "Device_Clip_${uriString.takeLast(6)}.mp4"
-    _editorState.update {
-      LocalEditorState(
-        clipTitle = safeName,
-        sourceDescription = "Device Photo Picker URI attached (preview canvas)",
-        pickedVideoUri = uriString,
-        previewRes = R.drawable.img_preview_cyber_city_1797077794857,
-      )
-    }
+    val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return
+    latestImportedUri = uri
+    loadLocalVideo(uri, displayName)
   }
 
   fun loadSampleClipInEditor(index: Int) {
