@@ -473,7 +473,10 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
           videoWidth = metadata.width,
           videoHeight = metadata.height,
           format = format,
-          panFraction = ((editor.cropOffsetX + 1f) / 2f).coerceIn(0f, 1f),
+          panFraction = 0.5f,
+          cropZoom = editor.cropZoom,
+          cropOffsetX = editor.cropOffsetX,
+          cropOffsetY = editor.cropOffsetY,
           onProgress = { progress ->
             val stage = when {
               progress < 0.2f -> ExportStage.PREPARING
