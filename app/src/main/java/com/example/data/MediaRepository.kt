@@ -253,7 +253,9 @@ class MediaRepository(private val context: Context) {
             .build()
 
         val cropRect = calculateNormalizedCrop(videoWidth, videoHeight, format, panFraction, cropZoom, cropOffsetX, cropOffsetY)
-        val sourceShortSide = minOf(videoWidth, videoHeight).coerceAtLeast(2)
+        val sourceCropWidth = if (cropRect != null) videoWidth * ((cropRect.right - cropRect.left) / 2f) else videoWidth.toFloat()
+        val sourceCropHeight = if (cropRect != null) videoHeight * ((cropRect.top - cropRect.bottom) / 2f) else videoHeight.toFloat()
+        val sourceShortSide = minOf(sourceCropWidth, sourceCropHeight).toInt().coerceAtLeast(2)
         val outputShortSide = targetShortSide.coerceAtLeast(2).coerceAtMost(sourceShortSide)
         val outputRatio = format.ratio ?: (videoWidth.toFloat() / videoHeight.coerceAtLeast(1))
         fun evenDimension(value: Float): Int {
