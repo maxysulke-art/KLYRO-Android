@@ -288,6 +288,7 @@ fun LocalVideoEditorScreen(
                       resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     }
                   },
+                  update = { view -> view.player = player },
                   modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
