@@ -16,6 +16,7 @@ import java.util.Locale
 import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.model.AspectRatioOption
+import com.example.model.ExportResolution
 import com.example.model.ExportStage
 import com.example.model.ExportState
 import com.example.model.LocalEditorState
@@ -421,6 +422,10 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
     _editorState.update { it.copy(aspectRatio = option) }
   }
 
+  fun updateExportResolution(option: ExportResolution) {
+    _editorState.update { it.copy(exportResolution = option) }
+  }
+
   fun updateCropZoom(zoom: Float) {
     _editorState.update { it.copy(cropZoom = zoom.coerceIn(1f, 2.5f)) }
   }
@@ -463,6 +468,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
           ed.cropOffsetX * 100,
           ed.cropOffsetY * 100,
         ),
+        resolutionSummary = ed.exportResolution.label,
         stage = ExportStage.IDLE,
         progress = 0f,
         savedToMoviesFolder = false,
@@ -504,6 +510,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
           cropZoom = editor.cropZoom,
           cropOffsetX = editor.cropOffsetX,
           cropOffsetY = editor.cropOffsetY,
+          targetLongEdge = editor.exportResolution.longEdge,
           onProgress = { progress ->
             val stage = when {
               progress < 0.2f -> ExportStage.PREPARING
@@ -516,6 +523,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         latestExport = result
         _exportState.update { it.copy(stage = ExportStage.COMPLETED, progress = 1f,
           fileName = outputName, targetPath = "Movies/KLYRO/" + outputName,
+          resolutionSummary = "${result.height}p • ${result.width}×${result.height}",
           exportedFilePath = result.file.absolutePath) }
       } catch (error: Exception) {
         _exportState.update { it.copy(stage = ExportStage.CANCELLED, progress = 0f,
