@@ -159,7 +159,7 @@ fun KlyroNavGraph(
         onBackHome = {
           navController.popBackStack(KlyroRoutes.HOME, inclusive = false)
         },
-        onRetryExport = viewModel::startSimulatedExport,
+        onRetryExport = viewModel::startExport,
         onCancelExport = viewModel::cancelExport,
         onSaveToMovies = viewModel::markSavedToMoviesKlyro,
         onShareTriggered = viewModel::markShareTriggered,
