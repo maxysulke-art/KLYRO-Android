@@ -179,11 +179,21 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
       _plannerState.update { it.copy(errorMessage = "Enter a valid YouTube URL and a valid start/end range first.") }
       return
     }
+    val targetUrl = planner.urlInput.trim()
+    val cachedFormatsMatch = resolvedMaglevUrl == targetUrl
+    if (!cachedFormatsMatch) {
+      resolvedMaglevInfo = null
+      resolvedMaglevUrl = null
+    }
     pendingClipStartSeconds = start.toFloat()
     pendingClipEndSeconds = end.toFloat()
-    _maglevState.update {
-      it.copy(
-        urlInput = planner.urlInput.trim(),
+    _maglevState.update { state ->
+      state.copy(
+        urlInput = targetUrl,
+        availableQualities = if (cachedFormatsMatch) state.availableQualities else emptyList(),
+        audioOnlyAvailable = if (cachedFormatsMatch) state.audioOnlyAvailable else false,
+        resolvedTitle = if (cachedFormatsMatch) state.resolvedTitle else "",
+        selectedQualityHeight = if (cachedFormatsMatch) state.selectedQualityHeight else 1080,
         status = TaskProgressStatus.IDLE,
         progress = 0f,
         isClipProcessing = false,
@@ -388,6 +398,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
 
   fun cancelMaglevDownload() {
     maglevJob?.cancel()
+    pendingClipStartSeconds = null
+    pendingClipEndSeconds = null
     activeMaglevDownloadId?.let { MaglevDownloaderEngine.cancelDownload(it) }
     activeMaglevDownloadId = null
     _maglevState.update { it.copy(status = TaskProgressStatus.CANCELLED, progress = 0f, isClipProcessing = false,
