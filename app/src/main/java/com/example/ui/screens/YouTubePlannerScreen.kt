@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.CookieManager
 import androidx.compose.ui.viewinterop.AndroidView
 
 
@@ -340,7 +342,7 @@ private fun YouTubeEmbeddedPreview(
         var player; var playerReady=false;
         function onYouTubeIframeAPIReady(){
           player=new YT.Player('player',{width:'100%',height:'100%',videoId:'$videoId',
-            playerVars:{playsinline:1,controls:1,rel:0,fs:1,start:$start,end:$end},
+            playerVars:{playsinline:1,controls:1,rel:0,fs:1,start:$start,end:$end,enablejsapi:1,origin:'https://www.youtube.com'},
             events:{
               onReady:function(e){playerReady=true;e.target.seekTo($start,true);},
               onError:function(e){try{KlyroBridge.onPlayerError(e.data);}catch(ignore){}}
@@ -381,6 +383,9 @@ private fun YouTubeEmbeddedPreview(
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.mediaPlaybackRequiresUserGesture = true
+        settings.javaScriptCanOpenWindowsAutomatically = false
+        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+        webViewClient = WebViewClient()
         webChromeClient = WebChromeClient()
         addJavascriptInterface(object {
           @JavascriptInterface
@@ -391,7 +396,7 @@ private fun YouTubeEmbeddedPreview(
           }
         }, "KlyroBridge")
         tag = html
-        loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null)
+        loadDataWithBaseURL("https://www.youtube.com/", html, "text/html", "UTF-8", null)
       }
     },
     update = { webView ->
