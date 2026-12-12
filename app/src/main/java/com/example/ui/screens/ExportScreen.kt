@@ -227,6 +227,7 @@ fun ExportScreen(
           SpecRow("Aspect Ratio", state.aspectRatio.label)
           SpecRow("Trim Window", state.trimSummary)
           SpecRow("Crop Geometry", state.cropSummary)
+          SpecRow("Output Resolution", state.resolutionSummary)
           SpecRow("Target Path", state.targetPath)
         }
 
