@@ -15,6 +15,14 @@ enum class VideoQuality(
   AUDIO_M4A("Audio Only", "AAC • 320 kbps", "~9.4 MB", "320 kbps"),
 }
 
+enum class ExportResolution(val label: String, val longEdge: Int, val detail: String) {
+  SD_480("480p", 480, "Smaller file"),
+  HD_720("720p", 720, "HD"),
+  FHD_1080("1080p", 1080, "Full HD"),
+  QHD_1440("1440p", 1440, "2K"),
+  UHD_2160("2160p", 2160, "4K"),
+}
+
 enum class AspectRatioOption(val label: String, val ratio: Float?, val badge: String) {
   ORIGINAL("Original", null, "SRC"),
   PORTRAIT_9_16("9:16", 9f / 16f, "REELS"),
@@ -83,6 +91,7 @@ data class LocalEditorState(
   val playheadSeconds: Float = 8f,
   val isPlaying: Boolean = false,
   val aspectRatio: AspectRatioOption = AspectRatioOption.ORIGINAL,
+  val exportResolution: ExportResolution = ExportResolution.FHD_1080,
   val cropZoom: Float = 1.0f,
   val cropOffsetX: Float = 0f,
   val cropOffsetY: Float = 0f,
@@ -103,6 +112,7 @@ data class ExportState(
   val aspectRatio: AspectRatioOption = AspectRatioOption.PORTRAIT_9_16,
   val trimSummary: String = "00:08 → 00:38 (30s)",
   val cropSummary: String = "1.00x • Centered",
+  val resolutionSummary: String = "1080p",
   val stage: ExportStage = ExportStage.IDLE,
   val progress: Float = 0f,
   val savedToMoviesFolder: Boolean = false,
