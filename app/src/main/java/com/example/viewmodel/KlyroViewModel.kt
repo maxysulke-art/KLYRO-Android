@@ -496,8 +496,19 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun markSavedToMoviesKlyro() {
-    // TODO(Native Integration): Persist rendered MP4 via MediaStore.Video.Media with RELATIVE_PATH = Environment.DIRECTORY_MOVIES + "/KLYRO"
-    _exportState.update { it.copy(savedToMoviesFolder = true) }
+    val result = latestExport ?: return
+    viewModelScope.launch {
+      runCatching { mediaRepository.saveClipToGallery(result.file, _exportState.value.fileName) }
+        .onSuccess {
+          _exportState.update { state ->
+            state.copy(savedToMoviesFolder = true,
+              targetPath = "Movies/KLYRO/" + state.fileName)
+          }
+        }
+        .onFailure {
+          _exportState.update { it.copy(savedToMoviesFolder = false) }
+        }
+    }
   }
 
   fun markShareTriggered() {
