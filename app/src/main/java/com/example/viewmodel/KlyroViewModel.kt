@@ -187,6 +187,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         status = TaskProgressStatus.IDLE,
         progress = 0f,
         isClipProcessing = false,
+        clipRangeLabel = "${planner.startTimestamp} → ${planner.endTimestamp} (${end - start}s)",
         statusMessage = "Clip range ready. Maglev will download the source, then extract the selected section.",
       )
     }
@@ -202,7 +203,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
       resolvedMaglevInfo = null
       resolvedMaglevUrl = null
       _maglevState.update { it.copy(urlInput = url, availableQualities = emptyList(),
-        audioOnlyAvailable = false, resolvedTitle = "",
+        audioOnlyAvailable = false, resolvedTitle = "", isClipProcessing = false, clipRangeLabel = null,
         statusMessage = "URL changed. Check the source to load its real qualities.") }
     } else _maglevState.update { it.copy(urlInput = url) }
   }
