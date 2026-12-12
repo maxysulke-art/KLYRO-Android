@@ -44,12 +44,12 @@ data class RecentProject(
 )
 
 data class YouTubePlannerState(
-  val urlInput: String = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  val urlInput: String = "",
   val startTimestamp: String = "00:18",
   val endTimestamp: String = "00:54",
   val generatedClipLink: String? = null,
-  val previewTitle: String = "Shinjuku Rain Walk — 4K HDR Street Session",
-  val previewChannel: String = "Kuroda Visuals • 04:12",
+  val previewTitle: String = "",
+  val previewChannel: String = "",
   val isPreviewPlaying: Boolean = false,
   val errorMessage: String? = null,
 )
