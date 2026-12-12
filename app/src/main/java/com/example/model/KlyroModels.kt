@@ -66,6 +66,8 @@ data class MaglevDownloaderState(
   val speedLabel: String = "0.0 MB/s",
   val etaLabel: String = "--",
   val downloadedLabel: String = "0 MB",
+  val isSavingToDevice: Boolean = false,
+  val savedToDevice: Boolean = false,
   val statusMessage: String = "Paste a video URL, then check its available qualities.",
 )
 
