@@ -510,7 +510,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
           cropZoom = editor.cropZoom,
           cropOffsetX = editor.cropOffsetX,
           cropOffsetY = editor.cropOffsetY,
-          targetLongEdge = editor.exportResolution.longEdge,
+          targetShortSide = editor.exportResolution.shortSide,
           onProgress = { progress ->
             val stage = when {
               progress < 0.2f -> ExportStage.PREPARING
@@ -523,7 +523,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         latestExport = result
         _exportState.update { it.copy(stage = ExportStage.COMPLETED, progress = 1f,
           fileName = outputName, targetPath = "Movies/KLYRO/" + outputName,
-          resolutionSummary = "${result.height}p • ${result.width}×${result.height}",
+          resolutionSummary = "${minOf(result.width, result.height)}p • ${result.width}×${result.height}",
           exportedFilePath = result.file.absolutePath) }
       } catch (error: Exception) {
         _exportState.update { it.copy(stage = ExportStage.CANCELLED, progress = 0f,
