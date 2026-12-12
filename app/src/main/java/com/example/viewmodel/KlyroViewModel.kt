@@ -469,10 +469,10 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         targetPath = "Movies/KLYRO/$outName",
         shareTriggered = false,
       )
-    startSimulatedExport()
+    startExport()
   }
 
-  fun startSimulatedExport() {
+  fun startExport() {
     val editor = _editorState.value
     val uri = editor.pickedVideoUri?.let { runCatching { Uri.parse(it) }.getOrNull() }
     if (uri == null) {
