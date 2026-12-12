@@ -3,17 +3,11 @@ package com.example.model
 import androidx.annotation.DrawableRes
 import com.example.R
 
-enum class VideoQuality(
-  val label: String,
-  val spec: String,
-  val estimatedSize: String,
-  val bitrateLabel: String,
-) {
-  UHD_4K("2160p 4K", "HEVC • 60 fps", "~412 MB", "28 Mbps"),
-  FHD_1080("1080p FHD", "H.264 • 60 fps", "~148 MB", "12 Mbps"),
-  HD_720("720p HD", "H.264 • 30 fps", "~68 MB", "6 Mbps"),
-  AUDIO_M4A("Audio Only", "AAC • 320 kbps", "~9.4 MB", "320 kbps"),
-}
+data class MaglevQuality(
+  val height: Int,
+  val sizeLabel: String,
+  val detail: String,
+)
 
 enum class ExportResolution(val label: String, val shortSide: Int, val detail: String) {
   SD_480("480p", 480, "Smaller file"),
