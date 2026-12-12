@@ -32,5 +32,7 @@ data class CropRectNormalized(
 data class ClipExportResult(
     val file: File,
     val fileName: String,
-    val fileSizeBytes: Long
+    val fileSizeBytes: Long,
+    val width: Int = 0,
+    val height: Int = 0
 )
