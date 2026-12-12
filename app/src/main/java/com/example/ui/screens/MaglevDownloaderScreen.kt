@@ -200,7 +200,7 @@ fun MaglevDownloaderScreen(
           }
           Spacer(modifier = Modifier.height(8.dp))
           Text(
-            "KLYRO checks the source first and only shows formats it can actually download.",
+            if (state.isClipProcessing) "Maglev has finished downloading the source. KLYRO is now extracting your selected timestamps." else "KLYRO checks the source first and only shows formats it can actually download.",
             style = MaterialTheme.typography.bodySmall,
             color = KlyroTextSecondary,
           )
@@ -303,7 +303,7 @@ fun MaglevDownloaderScreen(
                 Text(
                   text =
                     when (state.status) {
-                      TaskProgressStatus.RUNNING -> "Transferring Preview"
+                      TaskProgressStatus.RUNNING -> if (state.isClipProcessing) "Extracting Selected Clip" else "Downloading Video"
                       TaskProgressStatus.COMPLETED -> "Download Complete"
                       TaskProgressStatus.CANCELLED -> "Transfer Cancelled"
                       TaskProgressStatus.IDLE -> ""
