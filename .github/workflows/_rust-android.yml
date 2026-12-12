@@ -1,0 +1,195 @@
+name: Build Maglev Rust core for Android
+
+on:
+  workflow_call:
+    inputs:
+      maglev-repo:
+        description: Upstream Maglev GitHub repository
+        type: string
+        required: true
+      maglev-commit:
+        description: Exact pinned Kaos599/Maglev commit SHA
+        type: string
+        required: true
+      abis:
+        description: Comma-separated ABIs to build (arm64-v8a, x86_64)
+        type: string
+        required: false
+        default: 'arm64-v8a'
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan ABIs
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - name: Validate pinned commit SHA and ABIs
+        id: m
+        env:
+          ABIS: ${{ inputs.abis }}
+          SHA: ${{ inputs.maglev-commit }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "FAIL: maglev-commit must be a 40-char commit SHA, got: $SHA"
+            exit 1
+          fi
+          node -e '
+          const map = { "arm64-v8a": "aarch64-linux-android", "x86_64": "x86_64-linux-android" };
+          const abis = [...new Set(String(process.env.ABIS).split(",").map((s) => s.trim()).filter(Boolean))];
+          const bad = abis.filter((a) => !map[a]);
+          if (abis.length === 0 || bad.length) {
+            console.error("Bad abis input: " + JSON.stringify(process.env.ABIS) + " (unknown: " + bad.join(",") + ")");
+            process.exit(1);
+          }
+          const include = abis.map((abi) => ({ abi, target: map[abi] }));
+          console.log("ABI matrix:", JSON.stringify(include));
+          require("fs").appendFileSync(process.env.GITHUB_OUTPUT, "matrix=" + JSON.stringify({ include }) + "\n");
+          '
+
+  build:
+    name: Build ${{ matrix.abi }}
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Checkout pinned Kaos599/Maglev commit
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.maglev-repo }}
+          ref: ${{ inputs.maglev-commit }}
+          path: _upstream/maglev
+          fetch-depth: 1
+
+      - name: Verify exact upstream commit SHA
+        working-directory: _upstream/maglev
+        run: |
+          set -euo pipefail
+          ACTUAL_SHA=$(git rev-parse HEAD)
+          if [ "$ACTUAL_SHA" != "${{ inputs.maglev-commit }}" ]; then
+            echo "FAIL: checked out $ACTUAL_SHA, expected ${{ inputs.maglev-commit }}"
+            exit 1
+          fi
+          echo "Verified upstream Kaos599/Maglev commit: $ACTUAL_SHA"
+
+      - name: Restore cached libmaglev_core.so for pinned SHA
+        id: so
+        uses: actions/cache/restore@v4
+        with:
+          path: so-cache/libmaglev_core.so
+          key: maglev-so-${{ inputs.maglev-commit }}-${{ matrix.target }}-ndk-r27c-rust-1.100.0
+
+      - name: Use cached library
+        if: steps.so.outputs.cache-hit == 'true'
+        run: |
+          mkdir -p _upstream/maglev/native/maglev-core/target/${{ matrix.target }}/release
+          cp so-cache/libmaglev_core.so _upstream/maglev/native/maglev-core/target/${{ matrix.target }}/release/libmaglev_core.so
+
+      - name: Setup Rust toolchain (1.100.0)
+        if: steps.so.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.0
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo dependencies
+        if: steps.so.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: _upstream/maglev/native/maglev-core
+          key: ${{ inputs.maglev-commit }}-${{ matrix.target }}
+
+      - name: Setup Android NDK (r27c)
+        if: steps.so.outputs.cache-hit != 'true'
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+          add-to-path: true
+
+      - name: Install cargo-ndk
+        if: steps.so.outputs.cache-hit != 'true'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      - name: Build release libmaglev_core.so
+        if: steps.so.outputs.cache-hit != 'true'
+        working-directory: _upstream/maglev/native/maglev-core
+        env:
+          RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384"
+        run: |
+          set -euo pipefail
+          LOCKED=""
+          if [ -f Cargo.lock ]; then LOCKED="--locked"; fi
+          echo "Building libmaglev_core.so for ${{ matrix.target }} ($LOCKED)"
+          cargo ndk --target ${{ matrix.target }} --platform 24 build --release $LOCKED
+
+      - name: Verify binary size and native Maglev symbols
+        shell: bash
+        run: |
+          set -euo pipefail
+          SO="_upstream/maglev/native/maglev-core/target/${{ matrix.target }}/release/libmaglev_core.so"
+          test -f "$SO" || { echo "FAIL: missing $SO"; exit 1; }
+          ls -lh "$SO"
+          SIZE=$(stat -c %s "$SO")
+          if [ "$SIZE" -lt 3000000 ]; then
+            echo "FAIL: $SIZE bytes is below 3000000 bytes"
+            exit 1
+          fi
+          MATCHES=$(strings -a "$SO" | grep -oiE 'librqbit|dht' | wc -l || true)
+          echo "librqbit|dht matches: $MATCHES"
+          if [ "$MATCHES" -lt 5 ]; then
+            echo "FAIL: only $MATCHES librqbit|dht matches (need 5+)"
+            exit 1
+          fi
+
+      - name: Verify 16 KB ELF LOAD segment alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          SO="_upstream/maglev/native/maglev-core/target/${{ matrix.target }}/release/libmaglev_core.so"
+          READELF="${ANDROID_NDK_HOME:-/nonexistent}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          [ -x "$READELF" ] || READELF=$(command -v readelf)
+          echo "Using $READELF"
+          ALIGNS=$("$READELF" -lW "$SO" | awk '$1 == "LOAD" { print $NF }')
+          echo "LOAD segment alignments: $ALIGNS"
+          test -n "$ALIGNS" || { echo "FAIL: no LOAD segments found"; exit 1; }
+          for a in $ALIGNS; do
+            if [ "$a" != "0x4000" ]; then
+              echo "FAIL: LOAD align $a is not 0x4000 (16 KB)"
+              exit 1
+            fi
+          done
+
+      - name: Keep verified library for cache
+        if: steps.so.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p so-cache
+          cp _upstream/maglev/native/maglev-core/target/${{ matrix.target }}/release/libmaglev_core.so so-cache/
+
+      - name: Save verified library to cache
+        if: steps.so.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: so-cache/libmaglev_core.so
+          key: maglev-so-${{ inputs.maglev-commit }}-${{ matrix.target }}-ndk-r27c-rust-1.100.0
+
+      - name: Stage library artifact
+        run: |
+          mkdir -p jniLibs-stage/${{ matrix.abi }}
+          cp _upstream/maglev/native/maglev-core/target/${{ matrix.target }}/release/libmaglev_core.so \
+             jniLibs-stage/${{ matrix.abi }}/libmaglev_core.so
+
+      - name: Upload jniLibs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jniLibs-${{ matrix.abi }}
+          path: jniLibs-stage
+          if-no-files-found: error
+          retention-days: 7
