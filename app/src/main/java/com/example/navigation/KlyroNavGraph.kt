@@ -116,6 +116,7 @@ fun KlyroNavGraph(
           viewModel.loadMaglevResultIntoEditor()
           navController.navigate(KlyroRoutes.LOCAL_EDITOR)
         },
+        onExportToDevice = viewModel::saveMaglevResultToDevice,
       )
     }
 
