@@ -210,6 +210,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
 
   fun updateMaglevUrl(url: String) {
     if (url.trim() != resolvedMaglevUrl) {
+      pendingClipStartSeconds = null
+      pendingClipEndSeconds = null
       resolvedMaglevInfo = null
       resolvedMaglevUrl = null
       _maglevState.update { it.copy(urlInput = url, availableQualities = emptyList(),
