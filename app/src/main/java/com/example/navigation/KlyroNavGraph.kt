@@ -141,6 +141,7 @@ fun KlyroNavGraph(
         onTogglePlayback = viewModel::toggleEditorPlayback,
         onTrimChange = viewModel::updateTrimRange,
         onAspectRatioChange = viewModel::updateAspectRatio,
+        onExportResolutionChange = viewModel::updateExportResolution,
         onCropZoomChange = viewModel::updateCropZoom,
         onCropOffsetChange = viewModel::updateCropOffset,
         onResetCrop = viewModel::resetCrop,
