@@ -28,7 +28,7 @@ class ClipProcessingManager(
             "The selected end time is beyond the source video's duration."
         }
 
-        return mediaRepository.exportClip(
+        val result = mediaRepository.exportClip(
             sourceUri = sourceUri,
             startMs = (startSeconds * 1000f).toLong(),
             endMs = (endSeconds * 1000f).toLong().coerceAtMost(metadata.durationMs),
@@ -39,5 +39,9 @@ class ClipProcessingManager(
             targetShortSide = minOf(metadata.width, metadata.height),
             onProgress = onProgress
         )
+        check(result.file.exists() && result.file.length() > 0L) {
+            "Clip processing did not produce a valid output file."
+        }
+        return result
     }
 }
