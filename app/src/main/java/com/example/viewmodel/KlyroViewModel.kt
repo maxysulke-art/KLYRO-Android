@@ -9,6 +9,7 @@ import com.example.data.ClipExportResult
 import com.example.data.MediaRepository
 import com.maglev.engine.MaglevDownloadState
 import com.maglev.engine.MaglevDownloaderEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import java.util.Locale
 import androidx.lifecycle.viewModelScope
@@ -33,11 +34,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Central state holder for the KLYRO UI prototype.
- *
- * Native Android integration hooks (Media3 Transformer, MediaStore Movies/KLYRO export,
- * OkHttp streaming importer, and Maglev download engine) are intentionally isolated behind
- * simulation coroutines and clearly marked for future replacement.
+ * Central state holder for KLYRO's Compose interface and native media workflows.
+ * Maglev handles supported video-page downloads; MediaRepository handles authorized
+ * direct HTTPS MP4 imports, metadata, Media3 editing/export, and MediaStore saving.
  */
 class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   private val mediaRepository = MediaRepository(application.applicationContext)
@@ -278,9 +277,9 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   fun startMp4Import() {
     val raw = _mp4State.value.urlInput.trim()
     val uri = runCatching { Uri.parse(raw) }.getOrNull()
-    if (uri == null || (uri.scheme != "http" && uri.scheme != "https") || !URLUtil.isValidUrl(raw)) {
+    if (uri == null || uri.scheme != "https" || !URLUtil.isValidUrl(raw)) {
       _mp4State.update { it.copy(status = TaskProgressStatus.IDLE,
-        statusMessage = "Enter a valid direct HTTP/HTTPS MP4 URL.") }
+        statusMessage = "Enter a valid direct HTTPS MP4 URL.") }
       return
     }
     if (raw.contains("youtube.com", true) || raw.contains("youtu.be", true)) {
@@ -307,6 +306,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
           totalMb = "%.1f MB".format(Locale.US, sizeMb),
           statusMessage = "MP4 imported successfully. Open it in the editor.") }
         loadLocalVideo(fileUri, file.name)
+      } catch (cancelled: CancellationException) {
+        throw cancelled
       } catch (error: Exception) {
         _mp4State.update { it.copy(status = TaskProgressStatus.IDLE, progress = 0f,
           statusMessage = "Import failed: " + (error.message ?: "Network or file error")) }
