@@ -102,7 +102,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
         item {
-          StudioHeroCard(onQuickLaunchEditor = onNavigateToEditor)
+          StudioHeroCard(onQuickLaunchDownloader = onNavigateToMaglev)
         }
 
         item {
@@ -113,12 +113,12 @@ fun HomeScreen(
               verticalAlignment = Alignment.CenterVertically,
             ) {
               Text(
-                text = "Studio Tools",
+                text = "Create with KLYRO",
                 style = MaterialTheme.typography.titleLarge,
                 color = KlyroTextPrimary,
               )
               Text(
-                text = "4 WORKFLOWS",
+                text = "VIDEO TOOLS",
                 style = MaterialTheme.typography.labelSmall,
                 color = KlyroPurpleSoft,
               )
@@ -129,18 +129,18 @@ fun HomeScreen(
               horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
               ToolLaunchCard(
-                title = "YouTube Planner",
-                subtitle = "Plan & link timestamps",
-                tag = "PLAN",
+                title = "Clip Maker",
+                subtitle = "Create clips from YouTube videos",
+                tag = "CLIP",
                 icon = Icons.Rounded.Schedule,
-                accentColor = KlyroPurple,
+                accentColor = KlyroPurple,\n                highlighted = true,
                 onClick = onNavigateToYouTubePlanner,
                 modifier = Modifier.weight(1f).testTag("tool_youtube_planner"),
               )
               ToolLaunchCard(
-                title = "Maglev Downloader",
-                subtitle = "Quality & queue UI",
-                tag = "FETCH",
+                title = "YouTube Downloader",
+                subtitle = "Download videos in your chosen quality",
+                tag = "DOWNLOAD",
                 icon = Icons.Rounded.Bolt,
                 accentColor = KlyroPurpleSoft,
                 onClick = onNavigateToMaglev,
@@ -153,8 +153,8 @@ fun HomeScreen(
               horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
               ToolLaunchCard(
-                title = "MP4 Importer",
-                subtitle = "Direct stream ingest",
+                title = "Link Import",
+                subtitle = "Import a video from an MP4 link",
                 tag = "URL",
                 icon = Icons.Rounded.Link,
                 accentColor = KlyroPurpleSoft,
@@ -162,8 +162,8 @@ fun HomeScreen(
                 modifier = Modifier.weight(1f).testTag("tool_mp4_importer"),
               )
               ToolLaunchCard(
-                title = "Local Video Editor",
-                subtitle = "Trim, crop & ratio",
+                title = "Video Cutter",
+                subtitle = "Trim and crop videos on your phone",
                 tag = "CUT",
                 icon = Icons.Rounded.ContentCut,
                 accentColor = KlyroPurple,
@@ -220,7 +220,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun StudioHeroCard(onQuickLaunchEditor: () -> Unit) {
+private fun StudioHeroCard(onQuickLaunchDownloader: () -> Unit) {
   Surface(
     modifier = Modifier.fillMaxWidth(),
     shape = RoundedCornerShape(22.dp),
@@ -277,7 +277,7 @@ private fun StudioHeroCard(onQuickLaunchEditor: () -> Unit) {
               )
               Spacer(modifier = Modifier.width(6.dp))
               Text(
-                text = "CREATOR PIPELINE",
+                text = "YOUTUBE VIDEO DOWNLOAD",
                 style = MaterialTheme.typography.labelSmall,
                 color = KlyroPurpleSoft,
               )
@@ -285,7 +285,7 @@ private fun StudioHeroCard(onQuickLaunchEditor: () -> Unit) {
           }
 
           Text(
-            text = "PLAN → FETCH → CUT",
+            text = "DOWNLOAD → CLIP → EXPORT",
             fontFamily = KlyroMonoFontFamily,
             style = MaterialTheme.typography.labelSmall,
             color = KlyroTextMuted,
@@ -294,12 +294,12 @@ private fun StudioHeroCard(onQuickLaunchEditor: () -> Unit) {
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Text(
-            text = "Precision mobile cuts in charcoal & violet.",
+            text = "Your videos. Your clips. Your way.",
             style = MaterialTheme.typography.headlineSmall,
             color = KlyroTextPrimary,
           )
           Text(
-            text = "Plan YouTube segments, stage MP4 streams, and trim/crop for 9:16, 16:9, or 1:1.",
+            text = "Download YouTube videos, create short clips, and export them in your preferred quality.",
             style = MaterialTheme.typography.bodyMedium,
             color = KlyroTextSecondary,
           )
@@ -323,7 +323,7 @@ private fun StudioHeroCard(onQuickLaunchEditor: () -> Unit) {
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-              text = "Open Studio Timeline",
+              text = "Download YouTube Video",
               style = MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.Bold,
               color = KlyroVoid,
