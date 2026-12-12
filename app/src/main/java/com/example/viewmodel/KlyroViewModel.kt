@@ -231,26 +231,16 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
 
   fun cancelMaglevDownload() {
     maglevJob?.cancel()
+    activeMaglevDownloadId?.let { MaglevDownloaderEngine.cancelDownload(it) }
+    activeMaglevDownloadId = null
     _maglevState.update {
-      it.copy(
-        status = TaskProgressStatus.CANCELLED,
-        progress = 0f,
-        speedLabel = "0.0 MB/s",
-        etaLabel = "--",
-        downloadedLabel = "0 MB",
-        statusMessage = "Download cancelled by user",
-      )
+      it.copy(status = TaskProgressStatus.CANCELLED, progress = 0f,
+        speedLabel = "0 MB/s", etaLabel = "--", statusMessage = "Download cancelled.")
     }
   }
 
   fun loadMaglevResultIntoEditor() {
-    _editorState.update {
-      LocalEditorState(
-        clipTitle = "Maglev_${_maglevState.value.selectedQuality.label.replace(" ", "_")}.mp4",
-        sourceDescription = "Maglev Preview • ${_maglevState.value.selectedQuality.spec}",
-        previewRes = R.drawable.img_preview_studio_desk_1797077794683,
-      )
-    }
+    latestImportedUri?.let { loadLocalVideo(it) }
   }
 
   // --- MP4 Importer ---
