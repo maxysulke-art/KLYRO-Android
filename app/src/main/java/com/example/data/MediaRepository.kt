@@ -235,7 +235,7 @@ class MediaRepository(private val context: Context) {
         cropZoom: Float = 1f,
         cropOffsetX: Float = 0f,
         cropOffsetY: Float = 0f,
-        targetLongEdge: Int = 1080,
+        targetShortSide: Int = 1080,
         onProgress: (Float) -> Unit
     ): ClipExportResult = withContext(Dispatchers.Main) {
         val fileName = "clip-${System.currentTimeMillis()}.mp4"
@@ -253,22 +253,22 @@ class MediaRepository(private val context: Context) {
             .build()
 
         val cropRect = calculateNormalizedCrop(videoWidth, videoHeight, format, panFraction, cropZoom, cropOffsetX, cropOffsetY)
-        val sourceLongEdge = maxOf(videoWidth, videoHeight).coerceAtLeast(2)
-        val outputLongEdge = targetLongEdge.coerceAtLeast(2).coerceAtMost(sourceLongEdge)
+        val sourceShortSide = minOf(videoWidth, videoHeight).coerceAtLeast(2)
+        val outputShortSide = targetShortSide.coerceAtLeast(2).coerceAtMost(sourceShortSide)
         val outputRatio = format.ratio ?: (videoWidth.toFloat() / videoHeight.coerceAtLeast(1))
         fun evenDimension(value: Float): Int {
             val rounded = value.toInt().coerceAtLeast(2)
             return (rounded - rounded % 2).coerceAtLeast(2)
         }
         val outputWidth = if (outputRatio >= 1f) {
-            evenDimension(outputLongEdge.toFloat())
+            evenDimension(outputShortSide * outputRatio)
         } else {
-            evenDimension(outputLongEdge * outputRatio)
+            evenDimension(outputShortSide.toFloat())
         }
         val outputHeight = if (outputRatio >= 1f) {
-            evenDimension(outputLongEdge / outputRatio)
+            evenDimension(outputShortSide.toFloat())
         } else {
-            evenDimension(outputLongEdge.toFloat())
+            evenDimension(outputShortSide / outputRatio)
         }
         val videoEffects = mutableListOf<VideoEffect>()
         if (cropRect != null) {
