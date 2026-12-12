@@ -15,7 +15,7 @@ enum class VideoQuality(
   AUDIO_M4A("Audio Only", "AAC • 320 kbps", "~9.4 MB", "320 kbps"),
 }
 
-enum class ExportResolution(val label: String, val longEdge: Int, val detail: String) {
+enum class ExportResolution(val label: String, val shortSide: Int, val detail: String) {
   SD_480("480p", 480, "Smaller file"),
   HD_720("720p", 720, "HD"),
   FHD_1080("1080p", 1080, "Full HD"),
