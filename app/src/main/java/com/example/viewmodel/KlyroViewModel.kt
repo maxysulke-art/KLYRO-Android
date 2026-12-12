@@ -75,14 +75,20 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
       runCatching { mediaRepository.extractVideoMetadata(uri) }
         .onSuccess { metadata ->
           val durationSeconds = (metadata.durationMs / 1000f).coerceAtLeast(1f)
+          val requestedStart = pendingClipStartSeconds
+          val requestedEnd = pendingClipEndSeconds
+          pendingClipStartSeconds = null
+          pendingClipEndSeconds = null
+          val safeStart = (requestedStart ?: 0f).coerceIn(0f, (durationSeconds - 0.5f).coerceAtLeast(0f))
+          val safeEnd = (requestedEnd ?: durationSeconds).coerceIn(safeStart + 0.5f, durationSeconds)
           _editorState.update { state ->
             state.copy(
               clipTitle = overrideName ?: metadata.displayName,
               sourceDescription = "Local video • " + metadata.width + "×" + metadata.height,
               pickedVideoUri = uri.toString(),
               totalDurationSeconds = durationSeconds.toInt().coerceAtLeast(1),
-              trimStartSeconds = 0f,
-              trimEndSeconds = durationSeconds,
+              trimStartSeconds = safeStart,
+              trimEndSeconds = safeEnd,
               playheadSeconds = 0f,
               isPlaying = false
             )
@@ -277,7 +283,9 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun loadMaglevResultIntoEditor() {
-    latestImportedUri?.let { loadLocalVideo(it) }
+    latestImportedUri?.let { uri ->
+      if (_editorState.value.pickedVideoUri != uri.toString()) loadLocalVideo(uri)
+    }
   }
 
   // --- MP4 Importer ---
@@ -334,7 +342,9 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun loadMp4ResultIntoEditor() {
-    latestImportedUri?.let { loadLocalVideo(it) }
+    latestImportedUri?.let { uri ->
+      if (_editorState.value.pickedVideoUri != uri.toString()) loadLocalVideo(uri)
+    }
   }
 
   // --- Local Video Editor ---
