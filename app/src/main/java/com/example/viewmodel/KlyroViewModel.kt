@@ -186,6 +186,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
       resolvedMaglevInfo = null
       resolvedMaglevUrl = null
     }
+    formatRequestSequence++
     pendingClipStartSeconds = start.toFloat()
     pendingClipEndSeconds = end.toFloat()
     _maglevState.update { state ->
@@ -227,6 +228,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
 
   fun updateMaglevUrl(url: String) {
     if (url.trim() != resolvedMaglevUrl) {
+      formatRequestSequence++
       pendingClipStartSeconds = null
       pendingClipEndSeconds = null
       resolvedMaglevInfo = null
