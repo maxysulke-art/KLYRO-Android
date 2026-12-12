@@ -173,26 +173,52 @@ class MediaRepository(private val context: Context) {
         videoWidth: Int,
         videoHeight: Int,
         format: AspectFormat,
-        panFraction: Float
+        panFraction: Float,
+        cropZoom: Float = 1f,
+        offsetX: Float = 0f,
+        offsetY: Float = 0f
     ): CropRectNormalized? {
-        val targetRatio = format.ratio ?: return null
         if (videoWidth <= 0 || videoHeight <= 0) return null
         val srcRatio = videoWidth.toFloat() / videoHeight.toFloat()
+        val targetRatio = format.ratio
         val p = panFraction.coerceIn(0f, 1f)
 
-        return if (srcRatio > targetRatio) {
-            val cropWidthFraction = (targetRatio / srcRatio).coerceIn(0.05f, 1f)
-            val ndcWidth = 2f * cropWidthFraction
-            val left = (-1f + (2f - ndcWidth) * p).coerceIn(-1f, 1f - ndcWidth)
-            val right = (left + ndcWidth).coerceIn(-1f, 1f)
-            CropRectNormalized(left = left, right = right, bottom = -1f, top = 1f)
-        } else {
-            val cropHeightFraction = (srcRatio / targetRatio).coerceIn(0.05f, 1f)
-            val ndcHeight = 2f * cropHeightFraction
-            val top = (1f - (2f - ndcHeight) * p).coerceIn(-1f + ndcHeight, 1f)
-            val bottom = (top - ndcHeight).coerceIn(-1f, 1f)
-            CropRectNormalized(left = -1f, right = 1f, bottom = bottom, top = top)
+        var left = -1f
+        var right = 1f
+        var bottom = -1f
+        var top = 1f
+
+        if (targetRatio != null) {
+            if (srcRatio > targetRatio) {
+                val cropWidthFraction = (targetRatio / srcRatio).coerceIn(0.05f, 1f)
+                val ndcWidth = 2f * cropWidthFraction
+                left = (-1f + (2f - ndcWidth) * p).coerceIn(-1f, 1f - ndcWidth)
+                right = (left + ndcWidth).coerceIn(-1f, 1f)
+            } else {
+                val cropHeightFraction = (srcRatio / targetRatio).coerceIn(0.05f, 1f)
+                val ndcHeight = 2f * cropHeightFraction
+                top = (1f - (2f - ndcHeight) * p).coerceIn(-1f + ndcHeight, 1f)
+                bottom = (top - ndcHeight).coerceIn(-1f, 1f)
+            }
         }
+
+        val zoom = cropZoom.coerceIn(1f, 3f)
+        if (zoom <= 1.001f && targetRatio == null) return null
+        val width = ((right - left) / zoom).coerceIn(0.05f, 2f)
+        val height = ((top - bottom) / zoom).coerceIn(0.05f, 2f)
+        val baseCenterX = (left + right) / 2f
+        val baseCenterY = (bottom + top) / 2f
+        val centerX = (baseCenterX + offsetX.coerceIn(-1f, 1f) * (1f - width / 2f))
+            .coerceIn(-1f + width / 2f, 1f - width / 2f)
+        val centerY = (baseCenterY - offsetY.coerceIn(-1f, 1f) * (1f - height / 2f))
+            .coerceIn(-1f + height / 2f, 1f - height / 2f)
+
+        return CropRectNormalized(
+            left = centerX - width / 2f,
+            right = centerX + width / 2f,
+            bottom = centerY - height / 2f,
+            top = centerY + height / 2f
+        )
     }
 
     @androidx.annotation.OptIn(UnstableApi::class)
@@ -204,6 +230,9 @@ class MediaRepository(private val context: Context) {
         videoHeight: Int,
         format: AspectFormat,
         panFraction: Float,
+        cropZoom: Float = 1f,
+        cropOffsetX: Float = 0f,
+        cropOffsetY: Float = 0f,
         onProgress: (Float) -> Unit
     ): ClipExportResult = withContext(Dispatchers.Main) {
         val fileName = "clip-${System.currentTimeMillis()}.mp4"
@@ -220,7 +249,7 @@ class MediaRepository(private val context: Context) {
             .setClippingConfiguration(clippingConfig)
             .build()
 
-        val cropRect = calculateNormalizedCrop(videoWidth, videoHeight, format, panFraction)
+        val cropRect = calculateNormalizedCrop(videoWidth, videoHeight, format, panFraction, cropZoom, cropOffsetX, cropOffsetY)
         val videoEffects = if (cropRect != null) {
             listOf(Crop(cropRect.left, cropRect.right, cropRect.bottom, cropRect.top))
         } else {
