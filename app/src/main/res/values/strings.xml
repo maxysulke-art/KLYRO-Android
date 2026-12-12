@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">KLYRO</string>
+    <string name="brand_tagline">MOBILE VIDEO STUDIO</string>
+    <string name="prototype_notice">UI Prototype • Connect native Android integration for live media processing</string>
+</resources>
