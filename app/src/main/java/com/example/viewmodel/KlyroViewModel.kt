@@ -21,11 +21,11 @@ import com.example.model.ExportStage
 import com.example.model.ExportState
 import com.example.model.LocalEditorState
 import com.example.model.MaglevDownloaderState
+import com.example.model.MaglevQuality
 import com.example.model.Mp4ImporterState
 import com.example.model.RecentProject
 import com.example.model.SampleKlyroCatalog
 import com.example.model.TaskProgressStatus
-import com.example.model.VideoQuality
 import com.example.model.YouTubePlannerState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -45,6 +45,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   private var latestImportedUri: Uri? = null
   private var latestExport: ClipExportResult? = null
   private var activeMaglevDownloadId: String? = null
+  private var resolvedMaglevInfo: com.maglev.engine.MaglevMediaInfo? = null
+  private var resolvedMaglevUrl: String? = null
   private var pendingClipStartSeconds: Float? = null
   private var pendingClipEndSeconds: Float? = null
 
@@ -192,11 +194,57 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   // --- Maglev Downloader ---
 
   fun updateMaglevUrl(url: String) {
-    _maglevState.update { it.copy(urlInput = url) }
+    if (url.trim() != resolvedMaglevUrl) {
+      resolvedMaglevInfo = null
+      resolvedMaglevUrl = null
+      _maglevState.update { it.copy(urlInput = url, availableQualities = emptyList(),
+        audioOnlyAvailable = false, resolvedTitle = "",
+        statusMessage = "URL changed. Check the source to load its real qualities.") }
+    } else _maglevState.update { it.copy(urlInput = url) }
   }
 
-  fun selectMaglevQuality(quality: VideoQuality) {
-    _maglevState.update { it.copy(selectedQuality = quality) }
+  fun selectMaglevQuality(height: Int?) {
+    _maglevState.update { it.copy(selectedQualityHeight = height) }
+  }
+
+  fun fetchMaglevFormats() {
+    val url = _maglevState.value.urlInput.trim()
+    if (url.isBlank() || !URLUtil.isValidUrl(url)) {
+      _maglevState.update { it.copy(statusMessage = "Enter a valid video page URL first.") }
+      return
+    }
+    maglevJob?.cancel()
+    maglevJob = viewModelScope.launch {
+      _maglevState.update { it.copy(isResolvingFormats = true, statusMessage = "Reading source formats from Maglev…") }
+      val result = MaglevDownloaderEngine.fetchFormats(getApplication(), url)
+      val info = result.getOrElse { error ->
+        _maglevState.update { it.copy(isResolvingFormats = false, statusMessage = "Could not fetch formats: " + (error.message ?: "Unknown error")) }
+        return@launch
+      }
+      val videoOptions = info.options.filter { !it.audioOnly && it.height != null }
+      val qualities = videoOptions.groupBy { it.height!! }.map { (height, options) ->
+        val best = options.maxByOrNull { it.estBytes ?: 0L } ?: options.first()
+        val size = best.estBytes?.let { bytes ->
+          val mb = bytes / 1_000_000.0
+          if (mb >= 1000) "%.1f GB".format(Locale.US, mb / 1000.0) else "%.1f MB".format(Locale.US, mb)
+        } ?: "Size unknown"
+        MaglevQuality(height, size, "${best.ext.uppercase()} · ${if (best.requiresMux) "audio included" else "source format"}")
+      }.sortedByDescending { it.height }
+      val audioAvailable = info.options.any { it.audioOnly }
+      if (qualities.isEmpty() && !audioAvailable) {
+        _maglevState.update { it.copy(isResolvingFormats = false, statusMessage = "Maglev returned no downloadable video or audio formats for this source.") }
+        return@launch
+      }
+      resolvedMaglevInfo = info
+      resolvedMaglevUrl = url
+      val previous = _maglevState.value.selectedQualityHeight
+      val selected = qualities.firstOrNull { it.height == previous }?.height
+        ?: qualities.firstOrNull { it.height <= 1080 }?.height ?: qualities.firstOrNull()?.height
+      _maglevState.update { it.copy(isResolvingFormats = false, availableQualities = qualities,
+        audioOnlyAvailable = audioAvailable, selectedQualityHeight = selected, resolvedTitle = info.title,
+        statusMessage = "Found ${qualities.size} video quality option(s)" + if (audioAvailable) " and audio." else ".",
+        status = TaskProgressStatus.IDLE, progress = 0f) }
+    }
   }
 
   fun startMaglevDownload() {
@@ -207,42 +255,53 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
     }
     maglevJob?.cancel()
     maglevJob = viewModelScope.launch {
-      _maglevState.update { it.copy(status = TaskProgressStatus.RUNNING, progress = 0f,
-        speedLabel = "—", etaLabel = "—", downloadedLabel = "0 MB",
-        statusMessage = "Fetching available formats from Maglev…") }
-      val result = MaglevDownloaderEngine.fetchFormats(getApplication(), url)
-      val info = result.getOrElse { error ->
-        _maglevState.update { it.copy(status = TaskProgressStatus.IDLE,
-          statusMessage = "Could not fetch formats: " + (error.message ?: "Unknown error")) }
-        return@launch
+      var info = resolvedMaglevInfo
+      if (info == null || resolvedMaglevUrl != url) {
+        _maglevState.update { it.copy(isResolvingFormats = true, statusMessage = "Checking source formats before download…") }
+        val result = MaglevDownloaderEngine.fetchFormats(getApplication(), url)
+        info = result.getOrElse { error ->
+          _maglevState.update { it.copy(isResolvingFormats = false, statusMessage = "Could not fetch formats: " + (error.message ?: "Unknown error")) }
+          return@launch
+        }
+        resolvedMaglevInfo = info
+        resolvedMaglevUrl = url
+        val options = info.options.filter { !it.audioOnly && it.height != null }
+        val qualities = options.groupBy { it.height!! }.map { (height, group) ->
+          val best = group.maxByOrNull { it.estBytes ?: 0L } ?: group.first()
+          val bytes = best.estBytes
+          val size = if (bytes == null) "Size unknown" else {
+            val mb = bytes / 1_000_000.0
+            if (mb >= 1000) "%.1f GB".format(Locale.US, mb / 1000.0) else "%.1f MB".format(Locale.US, mb)
+          }
+          MaglevQuality(height, size, "${best.ext.uppercase()} · ${if (best.requiresMux) "audio included" else "source format"}")
+        }.sortedByDescending { it.height }
+        val previous = _maglevState.value.selectedQualityHeight
+        _maglevState.update { it.copy(isResolvingFormats = false, availableQualities = qualities,
+          audioOnlyAvailable = info.options.any { it.audioOnly },
+          selectedQualityHeight = qualities.firstOrNull { q -> q.height == previous }?.height
+            ?: qualities.firstOrNull { it.height <= 1080 }?.height ?: qualities.firstOrNull()?.height,
+          resolvedTitle = info.title) }
       }
-      val quality = _maglevState.value.selectedQuality
-      val videoOptions = info.options.filter { !it.audioOnly }
-      val option = when (quality) {
-        VideoQuality.AUDIO_M4A -> info.options.firstOrNull { it.audioOnly }
-        VideoQuality.UHD_4K -> videoOptions.maxByOrNull { it.height ?: 0 }
-        VideoQuality.FHD_1080 -> videoOptions.minByOrNull { kotlin.math.abs((it.height ?: 0) - 1080) }
-        VideoQuality.HD_720 -> videoOptions.minByOrNull { kotlin.math.abs((it.height ?: 0) - 720) }
-      } ?: info.options.firstOrNull()
+      val selectedHeight = _maglevState.value.selectedQualityHeight
+      val option = if (selectedHeight == null) info.options.firstOrNull { it.audioOnly }
+        else info.options.filter { !it.audioOnly && it.height == selectedHeight }.maxByOrNull { it.estBytes ?: 0L }
       if (option == null) {
         _maglevState.update { it.copy(status = TaskProgressStatus.IDLE,
-          statusMessage = "No downloadable formats were returned.") }
+          statusMessage = "That exact quality is unavailable. Check qualities again and choose one shown.") }
         return@launch
       }
-      _maglevState.update { it.copy(statusMessage = "Downloading " + info.title + "…") }
+      _maglevState.update { it.copy(status = TaskProgressStatus.RUNNING, progress = 0f,
+        speedLabel = "—", etaLabel = "—", downloadedLabel = "0 MB",
+        statusMessage = "Starting ${selectedHeight?.let { "${it}p" } ?: "audio"} download for ${info.title}…") }
       MaglevDownloaderEngine.download(getApplication(), info, option, url).collect { item ->
         when (item) {
-          MaglevDownloadState.Preparing -> _maglevState.update {
-            it.copy(statusMessage = "Preparing native Maglev download…")
-          }
+          MaglevDownloadState.Preparing -> _maglevState.update { it.copy(statusMessage = "Preparing native Maglev download…") }
           is MaglevDownloadState.Downloading -> {
             activeMaglevDownloadId = item.downloadId
-            _maglevState.update {
-              it.copy(progress = item.progress.coerceIn(0f, 1f),
-                downloadedLabel = "%.1f MB".format(Locale.US, item.downloadedBytes / 1_000_000f),
-                speedLabel = "%.1f MB/s".format(Locale.US, item.speedBps / 1_000_000f),
-                etaLabel = "Downloading", statusMessage = "Downloading with Maglev…")
-            }
+            _maglevState.update { it.copy(progress = item.progress.coerceIn(0f, 1f),
+              downloadedLabel = "%.1f MB".format(Locale.US, item.downloadedBytes / 1_000_000f),
+              speedLabel = "%.1f MB/s".format(Locale.US, item.speedBps / 1_000_000f),
+              etaLabel = "Downloading", statusMessage = "Downloading with Maglev…") }
           }
           is MaglevDownloadState.Muxing -> {
             activeMaglevDownloadId = item.downloadId
@@ -277,10 +336,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
     maglevJob?.cancel()
     activeMaglevDownloadId?.let { MaglevDownloaderEngine.cancelDownload(it) }
     activeMaglevDownloadId = null
-    _maglevState.update {
-      it.copy(status = TaskProgressStatus.CANCELLED, progress = 0f,
-        speedLabel = "0 MB/s", etaLabel = "--", statusMessage = "Download cancelled.")
-    }
+    _maglevState.update { it.copy(status = TaskProgressStatus.CANCELLED, progress = 0f,
+      speedLabel = "0 MB/s", etaLabel = "--", statusMessage = "Download cancelled.") }
   }
 
   fun loadMaglevResultIntoEditor() {
