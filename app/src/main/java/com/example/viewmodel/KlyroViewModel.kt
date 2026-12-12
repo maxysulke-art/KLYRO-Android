@@ -12,6 +12,7 @@ import com.maglev.engine.MaglevDownloadState
 import com.maglev.engine.MaglevDownloaderEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
+import java.io.File
 import java.util.Locale
 import androidx.lifecycle.viewModelScope
 import com.example.R
@@ -343,6 +344,25 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   fun loadMaglevResultIntoEditor() {
     latestImportedUri?.let { uri ->
       if (_editorState.value.pickedVideoUri != uri.toString()) loadLocalVideo(uri)
+    }
+  }
+
+  fun saveMaglevResultToDevice() {
+    val sourceFile = latestImportedUri?.path?.let(::File)
+    if (sourceFile == null || !sourceFile.exists()) {
+      _maglevState.update { it.copy(statusMessage = "Downloaded file is no longer available. Download it again.") }
+      return
+    }
+    if (_maglevState.value.isSavingToDevice || _maglevState.value.savedToDevice) return
+
+    viewModelScope.launch {
+      _maglevState.update { it.copy(isSavingToDevice = true, statusMessage = "Saving video to your device…") }
+      try {
+        val result = mediaRepository.saveClipToGallery(sourceFile, sourceFile.name)
+        _maglevState.update { it.copy(isSavingToDevice = false, savedToDevice = true, statusMessage = result) }
+      } catch (error: Exception) {
+        _maglevState.update { it.copy(isSavingToDevice = false, statusMessage = "Could not save video: ${error.message ?: "Unknown error"}") }
+      }
     }
   }
 
