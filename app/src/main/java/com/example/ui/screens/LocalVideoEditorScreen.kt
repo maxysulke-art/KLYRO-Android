@@ -83,6 +83,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import com.example.model.AspectRatioOption
+import com.example.model.ExportResolution
 import com.example.model.LocalEditorState
 import com.example.model.SampleKlyroCatalog
 import com.example.ui.components.KlyroPrimaryButton
@@ -112,6 +113,7 @@ fun LocalVideoEditorScreen(
   onTogglePlayback: () -> Unit,
   onTrimChange: (start: Float, end: Float) -> Unit,
   onAspectRatioChange: (AspectRatioOption) -> Unit,
+  onExportResolutionChange: (ExportResolution) -> Unit,
   onCropZoomChange: (Float) -> Unit,
   onCropOffsetChange: (Float, Float) -> Unit,
   onResetCrop: () -> Unit,
@@ -643,6 +645,65 @@ fun LocalVideoEditorScreen(
               }
             }
           }
+        }
+
+        // Output resolution selector
+        KlyroStudioCard {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "Export Resolution",
+              style = MaterialTheme.typography.titleMedium,
+              color = KlyroTextPrimary,
+            )
+            Text(
+              text = "OUTPUT",
+              style = MaterialTheme.typography.labelSmall,
+              color = KlyroTextMuted,
+            )
+          }
+          Spacer(modifier = Modifier.height(10.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            ExportResolution.entries.forEach { option ->
+              val selected = state.exportResolution == option
+              Surface(
+                onClick = { onExportResolutionChange(option) },
+                shape = RoundedCornerShape(12.dp),
+                color = if (selected) KlyroPurpleContainer else KlyroVoid.copy(alpha = 0.6f),
+                border = BorderStroke(1.dp, if (selected) KlyroPurple else KlyroOutline),
+                modifier = Modifier.testTag("export_resolution_${option.name}"),
+              ) {
+                Column(
+                  modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                  Text(
+                    text = option.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) KlyroPurpleSoft else KlyroTextPrimary,
+                  )
+                  Text(
+                    text = option.detail,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) KlyroMint else KlyroTextMuted,
+                  )
+                }
+              }
+            }
+          }
+          Spacer(modifier = Modifier.height(6.dp))
+          Text(
+            text = "Output is capped to your source video's resolution to avoid artificial upscaling.",
+            style = MaterialTheme.typography.bodySmall,
+            color = KlyroTextMuted,
+          )
         }
 
         // Export CTA
