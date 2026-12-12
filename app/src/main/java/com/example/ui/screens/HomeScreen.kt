@@ -129,15 +129,6 @@ fun HomeScreen(
               horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
               ToolLaunchCard(
-                title = "Clip Maker",
-                subtitle = "Create clips from YouTube videos",
-                tag = "CLIP",
-                icon = Icons.Rounded.Schedule,
-                accentColor = KlyroPurple,\n                highlighted = true,
-                onClick = onNavigateToYouTubePlanner,
-                modifier = Modifier.weight(1f).testTag("tool_youtube_planner"),
-              )
-              ToolLaunchCard(
                 title = "YouTube Downloader",
                 subtitle = "Download videos in your chosen quality",
                 tag = "DOWNLOAD",
@@ -145,7 +136,17 @@ fun HomeScreen(
                 accentColor = KlyroPurpleSoft,
                 onClick = onNavigateToMaglev,
                 modifier = Modifier.weight(1f).testTag("tool_maglev_downloader"),
+              )              ToolLaunchCard(
+                title = "Clip Maker",
+                subtitle = "Create clips from YouTube videos",
+                tag = "CLIP",
+                icon = Icons.Rounded.Schedule,
+                accentColor = KlyroPurple,
+                highlighted = true,
+                onClick = onNavigateToYouTubePlanner,
+                modifier = Modifier.weight(1f).testTag("tool_youtube_planner"),
               )
+
             }
 
             Row(
