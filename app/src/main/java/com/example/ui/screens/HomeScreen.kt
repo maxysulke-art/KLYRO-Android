@@ -28,10 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ContentCut
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.MovieCreation
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,31 +39,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.model.RecentProject
 import com.example.model.SampleKlyroCatalog
 import com.example.ui.components.KlyroStudioCard
 import com.example.ui.components.KlyroTopBar
-import com.example.ui.components.PrototypeNoticeBanner
-import com.example.ui.theme.KlyroCharcoal
-import com.example.ui.theme.KlyroMonoFontFamily
 import com.example.ui.theme.KlyroOutline
 import com.example.ui.theme.KlyroPurple
-import com.example.ui.theme.KlyroPurpleContainer
-import com.example.ui.theme.KlyroPurpleDeep
 import com.example.ui.theme.KlyroPurpleSoft
-import com.example.ui.theme.KlyroSurface
-import com.example.ui.theme.KlyroSurfaceElevated
 import com.example.ui.theme.KlyroTextMuted
 import com.example.ui.theme.KlyroTextPrimary
 import com.example.ui.theme.KlyroTextSecondary
@@ -81,364 +67,220 @@ fun HomeScreen(
   onNavigateToEditor: () -> Unit,
   onOpenRecentProject: (RecentProject) -> Unit,
 ) {
+  val colors = MaterialTheme.colorScheme
   Scaffold(
-    containerColor = KlyroVoid,
+    containerColor = colors.background,
     contentWindowInsets = WindowInsets(0, 0, 0, 0),
     topBar = {
       KlyroTopBar(
         title = "KLYRO",
-        subtitle = "MOBILE VIDEO STUDIO",
-        trailingBadgeText = "PROTOTYPE",
+        subtitle = "DOWNLOAD. CLIP. CREATE.",
+        trailingBadgeText = "STUDIO",
       )
     },
   ) { innerPadding ->
-    Box(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
-      contentAlignment = Alignment.TopCenter,
+    LazyColumn(
+      modifier = Modifier.fillMaxSize().padding(innerPadding).widthIn(max = 600.dp)
+        .navigationBarsPadding(),
+      contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+      verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-      LazyColumn(
-        modifier = Modifier.fillMaxSize().widthIn(max = 600.dp).navigationBarsPadding(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-      ) {
-        item {
-          StudioHeroCard(onQuickLaunchDownloader = onNavigateToMaglev)
-        }
-
-        item {
-          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                text = "Create with KLYRO",
-                style = MaterialTheme.typography.titleLarge,
-                color = KlyroTextPrimary,
-              )
-              Text(
-                text = "VIDEO TOOLS",
-                style = MaterialTheme.typography.labelSmall,
-                color = KlyroPurpleSoft,
-              )
-            }
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-              ToolLaunchCard(
-                title = "YouTube Downloader",
-                subtitle = "Download videos in your chosen quality",
-                tag = "DOWNLOAD",
-                icon = Icons.Rounded.Bolt,
-                accentColor = KlyroPurpleSoft,
-                onClick = onNavigateToMaglev,
-                modifier = Modifier.weight(1f).testTag("tool_maglev_downloader"),
-              )
-              ToolLaunchCard(
-                title = "Clip Maker",
-                subtitle = "Create clips from YouTube videos",
-                tag = "CLIP",
-                icon = Icons.Rounded.Schedule,
-                accentColor = KlyroPurple,
-                highlighted = true,
-                onClick = onNavigateToYouTubePlanner,
-                modifier = Modifier.weight(1f).testTag("tool_youtube_planner"),
-              )
-
-            }
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-              ToolLaunchCard(
-                title = "Link Import",
-                subtitle = "Import a video from an MP4 link",
-                tag = "URL",
-                icon = Icons.Rounded.Link,
-                accentColor = KlyroPurpleSoft,
-                onClick = onNavigateToMp4Importer,
-                modifier = Modifier.weight(1f).testTag("tool_mp4_importer"),
-              )
-              ToolLaunchCard(
-                title = "Video Cutter",
-                subtitle = "Trim and crop videos on your phone",
-                tag = "CUT",
-                icon = Icons.Rounded.ContentCut,
-                accentColor = KlyroPurple,
-                highlighted = true,
-                onClick = onNavigateToEditor,
-                modifier = Modifier.weight(1f).testTag("tool_local_editor"),
-              )
-            }
-          }
-        }
-
-        item {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = "Recent Projects",
-              style = MaterialTheme.typography.titleLarge,
-              color = KlyroTextPrimary,
-            )
-            Surface(
-              shape = RoundedCornerShape(50),
-              color = KlyroSurfaceElevated,
-              border = BorderStroke(1.dp, KlyroOutline),
-            ) {
-              Text(
-                text = "${recentProjects.size} SAMPLE CLIPS",
-                style = MaterialTheme.typography.labelSmall,
-                color = KlyroTextSecondary,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-              )
-            }
-          }
-        }
-
-        items(recentProjects, key = { it.id }) { project ->
-          RecentProjectCard(
-            project = project,
-            onClick = { onOpenRecentProject(project) },
+      item {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+          Text(
+            text = "YOUR CREATIVE WORKSPACE",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.primary,
           )
+          Text(
+            text = "Download. Clip. Create.",
+            style = MaterialTheme.typography.displaySmall,
+            color = colors.onBackground,
+          )
+          Text(
+            text = "Everything you need to turn videos into something worth sharing.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.onSurfaceVariant,
+          )
+          Surface(
+            onClick = onNavigateToMaglev,
+            modifier = Modifier.fillMaxWidth().testTag("hero_launch_editor_button"),
+            shape = RoundedCornerShape(16.dp),
+            color = colors.primary,
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.Center,
+            ) {
+              Icon(Icons.Rounded.Bolt, contentDescription = null, tint = colors.onPrimary)
+              Spacer(Modifier.width(10.dp))
+              Text(
+                "Download YouTube Video",
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.onPrimary,
+                fontWeight = FontWeight.SemiBold,
+              )
+              Spacer(Modifier.width(8.dp))
+              Icon(
+                Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = null,
+                tint = colors.onPrimary,
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          }
         }
+      }
 
-        item {
-          PrototypeNoticeBanner(
-            text = stringResource(R.string.prototype_notice),
-            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+      item {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          SectionHeading(title = "Your tools", detail = "FOUR WORKFLOWS")
+          ToolRow(
+            title = "YouTube Downloader",
+            subtitle = "Choose a resolution and save a video",
+            icon = Icons.Rounded.Bolt,
+            featured = true,
+            onClick = onNavigateToMaglev,
+            modifier = Modifier.testTag("tool_maglev_downloader"),
+          )
+          ToolRow(
+            title = "Clip Maker",
+            subtitle = "Create clips from YouTube timestamps",
+            icon = Icons.Rounded.Schedule,
+            onClick = onNavigateToYouTubePlanner,
+            modifier = Modifier.testTag("tool_youtube_planner"),
+          )
+          ToolRow(
+            title = "Video Cutter",
+            subtitle = "Trim and crop videos on your device",
+            icon = Icons.Rounded.ContentCut,
+            onClick = onNavigateToEditor,
+            modifier = Modifier.testTag("tool_local_editor"),
+          )
+          ToolRow(
+            title = "Link Import",
+            subtitle = "Bring in a video from a direct MP4 link",
+            icon = Icons.Rounded.Link,
+            onClick = onNavigateToMp4Importer,
+            modifier = Modifier.testTag("tool_mp4_importer"),
           )
         }
       }
-    }
-  }
-}
 
-@Composable
-private fun StudioHeroCard(onQuickLaunchDownloader: () -> Unit) {
-  Surface(
-    modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(22.dp),
-    color = KlyroCharcoal,
-    border = BorderStroke(1.dp, KlyroPurple.copy(alpha = 0.42f)),
-  ) {
-    Box(modifier = Modifier.fillMaxWidth()) {
-      Image(
-        painter = painterResource(id = R.drawable.img_preview_studio_desk_1797077794683),
-        contentDescription = "KLYRO studio desk backdrop",
-        contentScale = ContentScale.Crop,
-        alpha = 0.28f,
-        modifier = Modifier.matchParentSize(),
-      )
-      Box(
-        modifier =
-          Modifier
-            .matchParentSize()
-            .background(
-              Brush.horizontalGradient(
-                colors =
-                  listOf(
-                    KlyroVoid.copy(alpha = 0.94f),
-                    KlyroPurpleContainer.copy(alpha = 0.72f),
-                    KlyroVoid.copy(alpha = 0.85f),
-                  )
-              )
-            )
-      )
-
-      Column(
-        modifier = Modifier.fillMaxWidth().padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
+      item {
         Row(
+          modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween,
-          modifier = Modifier.fillMaxWidth(),
         ) {
+          SectionHeading(title = "Recent projects", detail = null)
+          Text(
+            text = recentProjects.size.toString().padStart(2, '0'),
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurfaceVariant,
+          )
+        }
+      }
+
+      if (recentProjects.isEmpty()) {
+        item {
           Surface(
-            shape = RoundedCornerShape(50),
-            color = KlyroPurple.copy(alpha = 0.18f),
-            border = BorderStroke(1.dp, KlyroPurple.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.outlineVariant),
           ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            Column(
+              modifier = Modifier.padding(20.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-              Icon(
-                imageVector = Icons.Rounded.MovieCreation,
-                contentDescription = null,
-                tint = KlyroPurpleSoft,
-                modifier = Modifier.size(14.dp),
-              )
-              Spacer(modifier = Modifier.width(6.dp))
+              Text("No projects yet", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
               Text(
-                text = "YOUTUBE VIDEO DOWNLOAD",
-                style = MaterialTheme.typography.labelSmall,
-                color = KlyroPurpleSoft,
+                "Your recent edits will appear here.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
               )
             }
           }
-
-          Text(
-            text = "DOWNLOAD → CLIP → EXPORT",
-            fontFamily = KlyroMonoFontFamily,
-            style = MaterialTheme.typography.labelSmall,
-            color = KlyroTextMuted,
-          )
         }
-
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Text(
-            text = "Your videos. Your clips. Your way.",
-            style = MaterialTheme.typography.headlineSmall,
-            color = KlyroTextPrimary,
-          )
-          Text(
-            text = "Download YouTube videos, create short clips, and export them in your preferred quality.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = KlyroTextSecondary,
-          )
-        }
-
-        Surface(
-          onClick = onQuickLaunchDownloader,
-          shape = RoundedCornerShape(14.dp),
-          color = KlyroPurple,
-          modifier = Modifier.testTag("hero_launch_editor_button"),
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.Download,
-              contentDescription = null,
-              tint = KlyroVoid,
-              modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-              text = "Download YouTube Video",
-              style = MaterialTheme.typography.labelLarge,
-              fontWeight = FontWeight.Bold,
-              color = KlyroVoid,
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Icon(
-              imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-              contentDescription = null,
-              tint = KlyroVoid,
-              modifier = Modifier.size(16.dp),
-            )
-          }
+      } else {
+        items(recentProjects, key = { it.id }) { project ->
+          RecentProjectCard(project = project, onClick = { onOpenRecentProject(project) })
         }
       }
+
+      item { Spacer(Modifier.height(12.dp)) }
     }
   }
 }
 
 @Composable
-private fun ToolLaunchCard(
+private fun SectionHeading(title: String, detail: String?) {
+  Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+    if (detail != null) {
+      Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
+}
+
+@Composable
+private fun ToolRow(
   title: String,
   subtitle: String,
-  tag: String,
   icon: ImageVector,
-  accentColor: Color,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
-  highlighted: Boolean = false,
+  featured: Boolean = false,
 ) {
+  val colors = MaterialTheme.colorScheme
   Surface(
     onClick = onClick,
-    modifier = modifier.height(148.dp),
-    shape = RoundedCornerShape(20.dp),
-    color = KlyroSurface,
-    border =
-      BorderStroke(
-        width = 1.dp,
-        color = if (highlighted) KlyroPurple.copy(alpha = 0.55f) else KlyroOutline,
-      ),
+    modifier = modifier.fillMaxWidth().height(82.dp),
+    shape = RoundedCornerShape(16.dp),
+    color = if (featured) colors.primaryContainer.copy(alpha = 0.42f) else colors.surface,
+    border = BorderStroke(1.dp, if (featured) colors.primary.copy(alpha = 0.48f) else colors.outlineVariant),
   ) {
-    Column(
-      modifier =
-        Modifier
-          .fillMaxSize()
-          .background(
-            Brush.verticalGradient(
-              colors =
-                if (highlighted) {
-                  listOf(KlyroPurpleContainer.copy(alpha = 0.5f), KlyroSurface)
-                } else {
-                  listOf(KlyroSurfaceElevated.copy(alpha = 0.45f), KlyroSurface)
-                }
-            )
-          )
-          .padding(14.dp),
-      verticalArrangement = Arrangement.SpaceBetween,
+    Row(
+      modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+      Box(
+        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(13.dp))
+          .background(if (featured) colors.primary.copy(alpha = 0.16f) else colors.surfaceVariant),
+        contentAlignment = Alignment.Center,
       ) {
-        Box(
-          modifier =
-            Modifier
-              .size(40.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(
-                Brush.linearGradient(
-                  listOf(accentColor.copy(alpha = 0.22f), KlyroPurpleDeep.copy(alpha = 0.12f))
-                )
-              )
-              .border(1.dp, accentColor.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = icon,
-            contentDescription = title,
-            tint = accentColor,
-            modifier = Modifier.size(20.dp),
-          )
-        }
-
-        Surface(
-          shape = RoundedCornerShape(6.dp),
-          color = KlyroVoid.copy(alpha = 0.7f),
-          border = BorderStroke(1.dp, KlyroOutline),
-        ) {
-          Text(
-            text = tag,
-            style = MaterialTheme.typography.labelSmall,
-            color = KlyroTextSecondary,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-          )
-        }
+        Icon(
+          imageVector = icon,
+          contentDescription = null,
+          tint = if (featured) colors.primary else colors.onSurfaceVariant,
+          modifier = Modifier.size(21.dp),
+        )
       }
-
-      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Spacer(Modifier.width(14.dp))
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
-          text = title,
+          title,
           style = MaterialTheme.typography.titleMedium,
-          color = KlyroTextPrimary,
+          color = colors.onSurface,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
         Text(
-          text = subtitle,
+          subtitle,
           style = MaterialTheme.typography.bodySmall,
-          color = KlyroTextSecondary,
-          maxLines = 2,
+          color = colors.onSurfaceVariant,
+          maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
       }
+      Icon(
+        Icons.AutoMirrored.Rounded.ArrowForward,
+        contentDescription = "Open $title",
+        tint = colors.onSurfaceVariant,
+        modifier = Modifier.size(18.dp),
+      )
     }
   }
 }
