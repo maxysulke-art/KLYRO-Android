@@ -212,6 +212,22 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
     _maglevState.update { it.copy(selectedQualityHeight = height) }
   }
 
+  private fun maglevSizeLabel(bytes: Long?, info: com.maglev.engine.MaglevMediaInfo): String {
+    if (bytes == null) return "Size unknown"
+    val start = pendingClipStartSeconds
+    val end = pendingClipEndSeconds
+    val sourceDuration = info.durationSec
+    val isClipEstimate = start != null && end != null && end > start &&
+      sourceDuration != null && sourceDuration > 0.0
+    val displayBytes = if (isClipEstimate) {
+      (bytes * (((end!! - start!!).toDouble() / sourceDuration!!).coerceIn(0.0, 1.0))).toLong()
+    } else bytes
+    val mb = displayBytes / 1_000_000.0
+    val size = if (mb >= 1000) "%.1f GB".format(Locale.US, mb / 1000.0)
+      else "%.1f MB".format(Locale.US, mb)
+    return if (isClipEstimate) "≈ $size · clip est." else size
+  }
+
   fun fetchMaglevFormats() {
     val url = _maglevState.value.urlInput.trim()
     if (url.isBlank() || !URLUtil.isValidUrl(url)) {
@@ -229,10 +245,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
       val videoOptions = info.options.filter { !it.audioOnly && it.height != null }
       val qualities = videoOptions.groupBy { it.height!! }.map { (height, options) ->
         val best = options.maxByOrNull { it.estBytes ?: 0L } ?: options.first()
-        val size = best.estBytes?.let { bytes ->
-          val mb = bytes / 1_000_000.0
-          if (mb >= 1000) "%.1f GB".format(Locale.US, mb / 1000.0) else "%.1f MB".format(Locale.US, mb)
-        } ?: "Size unknown"
+        val size = maglevSizeLabel(best.estBytes, info)
         MaglevQuality(height, size, "${best.ext.uppercase()} · ${if (best.requiresMux) "audio included" else "source format"}")
       }.sortedByDescending { it.height }
       val audioAvailable = info.options.any { it.audioOnly }
@@ -273,11 +286,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         val options = info.options.filter { !it.audioOnly && it.height != null }
         val qualities = options.groupBy { it.height!! }.map { (height, group) ->
           val best = group.maxByOrNull { it.estBytes ?: 0L } ?: group.first()
-          val bytes = best.estBytes
-          val size = if (bytes == null) "Size unknown" else {
-            val mb = bytes / 1_000_000.0
-            if (mb >= 1000) "%.1f GB".format(Locale.US, mb / 1000.0) else "%.1f MB".format(Locale.US, mb)
-          }
+          val size = maglevSizeLabel(best.estBytes, info)
           MaglevQuality(height, size, "${best.ext.uppercase()} · ${if (best.requiresMux) "audio included" else "source format"}")
         }.sortedByDescending { it.height }
         val previous = _maglevState.value.selectedQualityHeight
