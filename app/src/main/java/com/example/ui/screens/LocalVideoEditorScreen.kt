@@ -135,7 +135,9 @@ fun LocalVideoEditorScreen(
     val observer = LifecycleEventObserver { _, event ->
       when (event) {
         Lifecycle.Event.ON_STOP -> player?.pause()
-        Lifecycle.Event.ON_START -> if (state.isPlaying) player?.play()
+        Lifecycle.Event.ON_START -> {
+          if (state.isPlaying) player?.play()
+        }
         else -> Unit
       }
     }
