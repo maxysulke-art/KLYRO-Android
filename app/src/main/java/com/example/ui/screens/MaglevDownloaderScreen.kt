@@ -410,7 +410,7 @@ fun MaglevDownloaderScreen(
         }
 
         PrototypeNoticeBanner(
-          text = "Maglev Downloader simulates queue states and transfer telemetry. Actual media extraction requires a native Android downloader backend.",
+          text = "Maglev uses the native downloader for supported video pages. Site compatibility and native-core availability may vary.",
         )
       }
     }
