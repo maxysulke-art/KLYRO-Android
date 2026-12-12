@@ -2,10 +2,17 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +33,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -51,20 +58,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+
+
+
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
+
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+
 import androidx.compose.ui.unit.dp
-import com.example.R
+import androidx.compose.ui.platform.LocalContext
+
 import com.example.model.SampleKlyroCatalog
 import com.example.model.YouTubePlannerState
+import com.example.domain.YouTubeParser
 import com.example.ui.components.KlyroPrimaryButton
 import com.example.ui.components.KlyroSecondaryButton
 import com.example.ui.components.KlyroStudioCard
@@ -130,148 +139,23 @@ fun YouTubePlannerScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
-        // Video Preview Area
+        // Official YouTube embedded player. Playback errors switch to the real thumbnail.
         KlyroStudioCard(contentPadding = PaddingValues(12.dp)) {
-          Box(
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(14.dp))
-                .background(KlyroVoid)
-                .clickable(onClick = onTogglePlayback)
-                .testTag("planner_video_preview"),
-          ) {
-            Image(
-              painter = painterResource(id = R.drawable.img_preview_cyber_city_1797077794857),
-              contentDescription = "YouTube clip preview frame",
-              contentScale = ContentScale.Crop,
-              modifier = Modifier.fillMaxSize(),
-            )
-            Box(
-              modifier =
-                Modifier
-                  .fillMaxSize()
-                  .background(
-                    Brush.verticalGradient(
-                      colors =
-                        listOf(
-                          KlyroVoid.copy(alpha = 0.4f),
-                          Color.Transparent,
-                          KlyroVoid.copy(alpha = 0.88f),
-                        )
-                    )
-                  )
-            )
-
-            // Top Preview Pills
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(10.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Surface(
-                shape = RoundedCornerShape(50),
-                color = KlyroVoid.copy(alpha = 0.82f),
-                border = BorderStroke(1.dp, KlyroPurple.copy(alpha = 0.45f)),
-              ) {
-                Text(
-                  text = if (state.isPreviewPlaying) "SIMULATING CLIP" else "PREVIEW FRAME",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = KlyroPurpleSoft,
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-              }
-
-              Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = KlyroVoid.copy(alpha = 0.82f),
-              ) {
-                Text(
-                  text =
-                    validDuration?.let { "${state.startTimestamp} → ${state.endTimestamp}" }
-                      ?: "--:--",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = KlyroTextPrimary,
-                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-              }
-            }
-
-            // Center Play/Pause Button
-            Box(
-              modifier =
-                Modifier
-                  .size(54.dp)
-                  .align(Alignment.Center)
-                  .clip(CircleShape)
-                  .background(KlyroVoid.copy(alpha = 0.78f))
-                  .border(1.5.dp, KlyroPurple, CircleShape),
-              contentAlignment = Alignment.Center,
-            ) {
-              Icon(
-                imageVector =
-                  if (state.isPreviewPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (state.isPreviewPlaying) "Pause preview" else "Play preview",
-                tint = KlyroTextPrimary,
-                modifier = Modifier.size(28.dp),
-              )
-            }
-
-            // Bottom Title + Simulated Segment Track
-            Column(
-              modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(12.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Text(
-                text = state.previewTitle,
-                style = MaterialTheme.typography.titleMedium,
-                color = KlyroTextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-
-              // Simulated Timeline Bar with Highlighted Clip Segment
-              Box(
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.16f)),
-              ) {
-                val totalRef = 252f
-                val startFrac = (parsedStart / totalRef).coerceIn(0f, 0.9f)
-                val endFrac = (parsedEnd / totalRef).coerceIn(startFrac + 0.05f, 1f)
-                Row(modifier = Modifier.fillMaxSize()) {
-                  if (startFrac > 0f) {
-                    Spacer(modifier = Modifier.weight(startFrac))
-                  }
-                  Box(
-                    modifier =
-                      Modifier
-                        .weight((endFrac - startFrac).coerceAtLeast(0.05f))
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(50))
-                        .background(KlyroPurple)
-                  )
-                  val tail = (1f - endFrac).coerceAtLeast(0.001f)
-                  Spacer(modifier = Modifier.weight(tail))
-                }
-              }
-            }
-          }
-
+          YouTubeEmbeddedPreview(
+            videoId = YouTubeParser.extractYouTubeId(state.urlInput),
+            startSeconds = parsedStart,
+            endSeconds = parsedEnd,
+            modifier = Modifier.fillMaxWidth()
+          )
           Spacer(modifier = Modifier.height(10.dp))
-
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text(
-              text = state.previewChannel,
-              style = MaterialTheme.typography.bodySmall,
+              text = if (YouTubeParser.extractYouTubeId(state.urlInput) != null) "YOUTUBE VIDEO PREVIEW" else "PASTE A YOUTUBE URL",
+              style = MaterialTheme.typography.labelSmall,
               color = KlyroTextSecondary,
             )
             Text(
@@ -313,45 +197,6 @@ fun YouTubePlannerScreen(
           )
 
           Spacer(modifier = Modifier.height(10.dp))
-
-          FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            SamplePresetChip(
-              label = "Shinjuku 4K",
-              onClick = {
-                onApplyPreset(
-                  "https://www.youtube.com/watch?v=klyroShinjuku4K",
-                  "00:18",
-                  "00:54",
-                  "Shinjuku Rain Walk — 4K HDR Street Session",
-                )
-              },
-            )
-            SamplePresetChip(
-              label = "Alpine Drone",
-              onClick = {
-                onApplyPreset(
-                  "https://youtu.be/klyroAlpine8K",
-                  "01:05",
-                  "01:42",
-                  "Dolomites Twilight Peaks — Aerial Reel",
-                )
-              },
-            )
-            SamplePresetChip(
-              label = "Studio Camera",
-              onClick = {
-                onApplyPreset(
-                  "https://www.youtube.com/watch?v=klyroRigSetup",
-                  "00:32",
-                  "00:48",
-                  "Cinema Rig Breakdown — Lighting Setup",
-                )
-              },
-            )
-          }
 
           Spacer(modifier = Modifier.height(14.dp))
 
@@ -470,26 +315,101 @@ fun YouTubePlannerScreen(
         }
 
         PrototypeNoticeBanner(
-          text = "Preview planner generates timestamped clip URLs locally. Live YouTube stream playback requires native player integration.",
+          text = "The official YouTube player is used for preview. If embedding is blocked, KLYRO shows the video thumbnail; Maglev handles downloading separately.",
         )
       }
     }
   }
 }
 
+
+
+
 @Composable
-private fun SamplePresetChip(label: String, onClick: () -> Unit) {
-  Surface(
-    onClick = onClick,
-    shape = RoundedCornerShape(50),
-    color = KlyroSurfaceElevated,
-    border = BorderStroke(1.dp, KlyroOutline),
-  ) {
-    Text(
-      text = label,
-      style = MaterialTheme.typography.labelMedium,
-      color = KlyroTextSecondary,
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-    )
+private fun YouTubeEmbeddedPreview(
+  videoId: String?,
+  startSeconds: Int,
+  endSeconds: Int,
+  modifier: Modifier = Modifier,
+) {
+  val context = LocalContext.current
+  val unavailable = remember(videoId) { mutableStateOf(false) }
+  val start = startSeconds.coerceAtLeast(0)
+  val end = endSeconds.takeIf { it > start } ?: (start + 1)
+  val playerHtml = remember(videoId, start, end) {
+    if (videoId == null) {
+      """
+        <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+        <body style="margin:0;background:#101014;color:#a7a7b2;font:14px sans-serif;display:flex;align-items:center;justify-content:center;height:100vh">
+        Paste a valid YouTube URL to load its preview.
+        </body></html>
+      """.trimIndent()
+    } else {
+      """
+        <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+        <style>html,body,#player{margin:0;width:100%;height:100%;background:#000;overflow:hidden}</style></head>
+        <body><div id="player"></div><script>
+        var player;
+        function onYouTubeIframeAPIReady(){
+          player=new YT.Player('player',{width:'100%',height:'100%',videoId:'$videoId',
+            playerVars:{playsinline:1,controls:1,rel:0,fs:1,start:$start,end:$end},
+            events:{
+              onReady:function(e){e.target.seekTo($start,true);},
+              onError:function(e){try{KlyroBridge.onPlayerError(e.data);}catch(ignore){}}
+            }});
+        }
+        var tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';
+        document.head.appendChild(tag);
+        </script></body></html>
+      """.trimIndent()
+    }
   }
+  val thumbnailHtml = remember(videoId) {
+    if (videoId == null) playerHtml else """
+      <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+      <style>
+        html,body{margin:0;width:100%;height:100%;background:#101014;color:#fff;font-family:Arial,sans-serif}
+        .frame{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+        img{width:100%;height:100%;object-fit:contain}
+        .label{position:absolute;left:12px;bottom:12px;background:rgba(12,12,16,.88);padding:9px 12px;border-radius:7px;font-size:12px;font-weight:700;letter-spacing:.5px}
+      </style></head><body><div class="frame">
+      <img src="https://img.youtube.com/vi/$videoId/hqdefault.jpg" alt="YouTube thumbnail">
+      <div class="label">PREVIEW ISN'T AVAILABLE</div></div></body></html>
+    """.trimIndent()
+  }
+  val html = if (unavailable.value && videoId != null) thumbnailHtml else playerHtml
+
+  AndroidView(
+    modifier = modifier
+      .fillMaxWidth()
+      .heightIn(min = 200.dp)
+      .aspectRatio(16f / 9f)
+      .clip(RoundedCornerShape(14.dp))
+      .testTag("planner_video_preview"),
+    factory = { ctx ->
+      WebView(ctx).apply {
+        setBackgroundColor(android.graphics.Color.BLACK)
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.mediaPlaybackRequiresUserGesture = true
+        webChromeClient = WebChromeClient()
+        addJavascriptInterface(object {
+          @JavascriptInterface
+          fun onPlayerError(errorCode: Int) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+              unavailable.value = true
+            }
+          }
+        }, "KlyroBridge")
+        tag = html
+        loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null)
+      }
+    },
+    update = { webView ->
+      if (webView.tag != html) {
+        webView.tag = html
+        webView.loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null)
+      }
+    },
+  )
 }
