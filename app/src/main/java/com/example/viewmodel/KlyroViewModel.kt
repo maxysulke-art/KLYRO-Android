@@ -444,34 +444,50 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun startSimulatedExport() {
+    val editor = _editorState.value
+    val uri = editor.pickedVideoUri?.let { runCatching { Uri.parse(it) }.getOrNull() }
+    if (uri == null) {
+      _exportState.update { it.copy(stage = ExportStage.CANCELLED, progress = 0f) }
+      return
+    }
     exportJob?.cancel()
-    exportJob =
-      viewModelScope.launch {
-        _exportState.update {
-          it.copy(
-            stage = ExportStage.PREPARING,
-            progress = 0.05f,
-            savedToMoviesFolder = false,
-            shareTriggered = false,
-          )
+    exportJob = viewModelScope.launch {
+      _exportState.update { it.copy(stage = ExportStage.PREPARING, progress = 0f,
+        savedToMoviesFolder = false, shareTriggered = false) }
+      try {
+        val metadata = mediaRepository.extractVideoMetadata(uri)
+        val format = when (editor.aspectRatio) {
+          AspectRatioOption.ORIGINAL -> AspectFormat.ORIGINAL
+          AspectRatioOption.PORTRAIT_9_16 -> AspectFormat.RATIO_9_16
+          AspectRatioOption.LANDSCAPE_16_9 -> AspectFormat.RATIO_16_9
+          AspectRatioOption.SQUARE_1_1 -> AspectFormat.RATIO_1_1
         }
-        val totalSteps = 30
-        for (i in 1..totalSteps) {
-          delay(95L)
-          val pct = i / totalSteps.toFloat()
-          val stage =
-            when {
-              pct < 0.25f -> ExportStage.PREPARING
-              pct < 0.6f -> ExportStage.APPLYING_EDITS
-              pct < 1f -> ExportStage.ENCODING
-              else -> ExportStage.COMPLETED
+        val outputName = "KLYRO_" + editor.clipTitle.substringBeforeLast(".") + "_cut.mp4"
+        val result = mediaRepository.exportClip(
+          sourceUri = uri,
+          startMs = (editor.trimStartSeconds * 1000f).toLong(),
+          endMs = (editor.trimEndSeconds * 1000f).toLong(),
+          videoWidth = metadata.width,
+          videoHeight = metadata.height,
+          format = format,
+          panFraction = ((editor.cropOffsetX + 1f) / 2f).coerceIn(0f, 1f),
+          onProgress = { progress ->
+            val stage = when {
+              progress < 0.2f -> ExportStage.PREPARING
+              progress < 0.55f -> ExportStage.APPLYING_EDITS
+              else -> ExportStage.ENCODING
             }
-          _exportState.update { it.copy(stage = stage, progress = pct) }
-        }
-        _exportState.update {
-          it.copy(stage = ExportStage.COMPLETED, progress = 1f)
-        }
+            _exportState.update { it.copy(stage = stage, progress = progress) }
+          }
+        )
+        latestExport = result
+        _exportState.update { it.copy(stage = ExportStage.COMPLETED, progress = 1f,
+          fileName = outputName, targetPath = "Movies/KLYRO/" + outputName) }
+      } catch (error: Exception) {
+        _exportState.update { it.copy(stage = ExportStage.CANCELLED, progress = 0f,
+          savedToMoviesFolder = false) }
       }
+    }
   }
 
   fun cancelExport() {
