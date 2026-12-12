@@ -244,7 +244,7 @@ fun MaglevDownloaderScreen(
                   }
                 }
               }
-              if (state.audioOnlyAvailable) {
+              if (state.audioOnlyAvailable && state.clipRangeLabel == null) {
                 val selected = state.selectedQualityHeight == null
                 Surface(
                   shape = RoundedCornerShape(14.dp),
