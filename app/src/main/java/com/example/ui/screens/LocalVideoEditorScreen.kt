@@ -52,6 +52,8 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +73,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import com.example.model.AspectRatioOption
 import com.example.model.LocalEditorState
 import com.example.model.SampleKlyroCatalog
@@ -108,6 +115,29 @@ fun LocalVideoEditorScreen(
   onExport: () -> Unit,
 ) {
   val context = LocalContext.current
+  val player = remember(state.pickedVideoUri) {
+    state.pickedVideoUri?.let { uriString ->
+      ExoPlayer.Builder(context).build().apply {
+        setMediaItem(MediaItem.fromUri(Uri.parse(uriString)))
+        prepare()
+      }
+    }
+  }
+  DisposableEffect(player) {
+    onDispose { player?.release() }
+  }
+  LaunchedEffect(player, state.isPlaying, state.trimStartSeconds) {
+    if (player != null) {
+      if (state.isPlaying) {
+        if (player.currentPosition < (state.trimStartSeconds * 1000f).toLong()) {
+          player.seekTo((state.trimStartSeconds * 1000f).toLong())
+        }
+        player.play()
+      } else {
+        player.pause()
+      }
+    }
+  }
   var selectedTab by remember { mutableIntStateOf(0) } // 0 = Trim, 1 = Crop, 2 = Ratio
 
   val videoPickerLauncher =
@@ -225,12 +255,16 @@ fun LocalVideoEditorScreen(
                   .clickable(onClick = onTogglePlayback)
                   .testTag("editor_video_preview"),
             ) {
-              Image(
-                painter = painterResource(id = state.previewRes),
-                contentDescription = "Video editor preview frame",
-                contentScale = ContentScale.Crop,
-                modifier =
-                  Modifier
+              if (player != null) {
+                AndroidView(
+                  factory = { viewContext ->
+                    PlayerView(viewContext).apply {
+                      this.player = player
+                      useController = false
+                      resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    }
+                  },
+                  modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                       scaleX = state.cropZoom
@@ -238,7 +272,22 @@ fun LocalVideoEditorScreen(
                       translationX = state.cropOffsetX * (size.width * 0.25f)
                       translationY = state.cropOffsetY * (size.height * 0.25f)
                     },
-              )
+                )
+              } else {
+                Image(
+                  painter = painterResource(id = state.previewRes),
+                  contentDescription = "Sample video preview frame",
+                  contentScale = ContentScale.Crop,
+                  modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                      scaleX = state.cropZoom
+                      scaleY = state.cropZoom
+                      translationX = state.cropOffsetX * (size.width * 0.25f)
+                      translationY = state.cropOffsetY * (size.height * 0.25f)
+                    },
+                )
+              }
 
               if (state.showRuleOfThirds) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
