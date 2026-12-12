@@ -300,7 +300,7 @@ class MediaRepository(private val context: Context) {
                 put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
                 put(
                     MediaStore.Video.Media.RELATIVE_PATH,
-                    "${Environment.DIRECTORY_MOVIES}/TJR Clip Studio"
+                    "${Environment.DIRECTORY_MOVIES}/KLYRO"
                 )
                 put(MediaStore.Video.Media.IS_PENDING, 1)
             }
@@ -319,7 +319,7 @@ class MediaRepository(private val context: Context) {
                     put(MediaStore.Video.Media.IS_PENDING, 0)
                 }
                 resolver.update(uri, completedValues, null, null)
-                "Saved $fileName to Movies/TJR Clip Studio."
+                "Saved $fileName to Movies/KLYRO."
             } catch (e: Exception) {
                 resolver.delete(uri, null, null)
                 throw e
@@ -328,7 +328,7 @@ class MediaRepository(private val context: Context) {
             @Suppress("DEPRECATION")
             val moviesDir = File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
-                "TJR Clip Studio"
+                "KLYRO"
             )
             if (!moviesDir.exists()) moviesDir.mkdirs()
             val destFile = File(moviesDir, fileName)
@@ -339,7 +339,7 @@ class MediaRepository(private val context: Context) {
                 arrayOf("video/mp4"),
                 null
             )
-            "Saved $fileName to Movies/TJR Clip Studio."
+            "Saved $fileName to Movies/KLYRO."
         }
     }
 }
