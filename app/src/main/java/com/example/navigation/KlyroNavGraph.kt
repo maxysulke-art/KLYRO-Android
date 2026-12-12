@@ -108,6 +108,7 @@ fun KlyroNavGraph(
         state = maglevState,
         onBack = { navController.popBackStack() },
         onUrlChange = viewModel::updateMaglevUrl,
+        onFetchFormats = viewModel::fetchMaglevFormats,
         onSelectQuality = viewModel::selectMaglevQuality,
         onStartDownload = viewModel::startMaglevDownload,
         onCancelDownload = viewModel::cancelMaglevDownload,
