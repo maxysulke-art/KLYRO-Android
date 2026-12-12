@@ -83,6 +83,7 @@ fun MaglevDownloaderScreen(
   onStartDownload: () -> Unit,
   onCancelDownload: () -> Unit,
   onOpenInEditor: () -> Unit,
+  onExportToDevice: () -> Unit,
 ) {
   val animatedProgress by animateFloatAsState(targetValue = state.progress, label = "maglev_prog")
 
@@ -303,7 +304,7 @@ fun MaglevDownloaderScreen(
                   text =
                     when (state.status) {
                       TaskProgressStatus.RUNNING -> "Transferring Preview"
-                      TaskProgressStatus.COMPLETED -> "Preview Ready"
+                      TaskProgressStatus.COMPLETED -> "Download Complete"
                       TaskProgressStatus.CANCELLED -> "Transfer Cancelled"
                       TaskProgressStatus.IDLE -> ""
                     },
@@ -382,12 +383,25 @@ fun MaglevDownloaderScreen(
                 )
               }
               TaskProgressStatus.COMPLETED -> {
-                KlyroSecondaryButton(
-                  text = "Open in Local Video Editor",
-                  icon = Icons.Rounded.ContentCut,
-                  onClick = onOpenInEditor,
-                  modifier = Modifier.fillMaxWidth().testTag("maglev_open_editor_button"),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                  KlyroPrimaryButton(
+                    text = "Open in Local Video Editor",
+                    icon = Icons.Rounded.ContentCut,
+                    onClick = onOpenInEditor,
+                    modifier = Modifier.fillMaxWidth().testTag("maglev_open_editor_button"),
+                  )
+                  KlyroSecondaryButton(
+                    text = when {
+                      state.savedToDevice -> "Saved to Device"
+                      state.isSavingToDevice -> "Saving to Device…"
+                      else -> "Export Video to Device"
+                    },
+                    icon = Icons.Rounded.Download,
+                    onClick = onExportToDevice,
+                    enabled = !state.isSavingToDevice && !state.savedToDevice && state.selectedQualityHeight != null,
+                    modifier = Modifier.fillMaxWidth().testTag("maglev_export_to_device_button"),
+                  )
+                }
               }
               else -> Unit
             }
