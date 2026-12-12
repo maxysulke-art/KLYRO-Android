@@ -14,7 +14,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Crop
 import androidx.media3.effect.Presentation
-import androidx.media3.effect.VideoEffect
+import androidx.media3.common.Effect
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
@@ -272,7 +272,7 @@ class MediaRepository(private val context: Context) {
         } else {
             evenDimension(outputShortSide / outputRatio)
         }
-        val videoEffects = mutableListOf<VideoEffect>()
+        val videoEffects = mutableListOf<Effect>()
         if (cropRect != null) {
             videoEffects.add(Crop(cropRect.left, cropRect.right, cropRect.bottom, cropRect.top))
         }
