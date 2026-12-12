@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
+import android.content.ClipData
 import android.content.Intent
+import java.io.File
+import androidx.core.content.FileProvider
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -79,6 +82,11 @@ fun ExportScreen(
   onShareTriggered: () -> Unit,
 ) {
   val context = LocalContext.current
+  val shareUri = state.exportedFilePath?.let { path ->
+    runCatching {
+      FileProvider.getUriForFile(context, context.packageName + ".fileprovider", File(path))
+    }.getOrNull()
+  }
   val animatedProgress by animateFloatAsState(targetValue = state.progress, label = "export_prog")
   val isRunning =
     state.stage == ExportStage.PREPARING ||
@@ -305,19 +313,21 @@ fun ExportScreen(
             KlyroSecondaryButton(
               text = if (state.shareTriggered) "Share Opened" else "Share Video",
               icon = Icons.Rounded.Share,
-              enabled = isComplete,
+              enabled = isComplete && shareUri != null,
               onClick = {
-                onShareTriggered()
-                val shareIntent =
-                  Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, "KLYRO Export Preview: ${state.fileName}")
-                    putExtra(
-                      Intent.EXTRA_TEXT,
-                      "KLYRO Studio Export Spec\nFile: ${state.fileName}\nRatio: ${state.aspectRatio.label}\nTrim: ${state.trimSummary}\nDestination: ${state.targetPath}",
-                    )
+                val uri = shareUri
+                if (uri != null) {
+                  val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "video/mp4"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, state.fileName)
+                    clipData = ClipData.newUri(context.contentResolver, state.fileName, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                   }
-                context.startActivity(Intent.createChooser(shareIntent, "Share KLYRO Video"))
+                  runCatching {
+                    context.startActivity(Intent.createChooser(shareIntent, "Share KLYRO Video"))
+                  }.onSuccess { onShareTriggered() }
+                }
               },
               modifier = Modifier.weight(1f).testTag("share_video_button"),
             )
