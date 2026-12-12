@@ -52,6 +52,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   private var resolvedMaglevUrl: String? = null
   private var pendingClipStartSeconds: Float? = null
   private var pendingClipEndSeconds: Float? = null
+  private var formatRequestSequence: Long = 0L
 
   private val _recentProjects = MutableStateFlow(SampleKlyroCatalog.recentProjects)
   val recentProjects: StateFlow<List<RecentProject>> = _recentProjects.asStateFlow()
@@ -190,10 +191,11 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
     _maglevState.update { state ->
       state.copy(
         urlInput = targetUrl,
-        availableQualities = if (cachedFormatsMatch) state.availableQualities else emptyList(),
+        // Clip estimates must be recalculated for the newly selected time range.
+        availableQualities = emptyList(),
         audioOnlyAvailable = if (cachedFormatsMatch) state.audioOnlyAvailable else false,
         resolvedTitle = if (cachedFormatsMatch) state.resolvedTitle else "",
-        selectedQualityHeight = if (cachedFormatsMatch) state.selectedQualityHeight ?: state.availableQualities.firstOrNull()?.height ?: 1080 else 1080,
+        selectedQualityHeight = if (cachedFormatsMatch) state.selectedQualityHeight ?: 1080 else 1080,
         status = TaskProgressStatus.IDLE,
         progress = 0f,
         isClipProcessing = false,
@@ -207,6 +209,21 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
     YouTubeParser.extractYouTubeId(url)
 
   // --- Maglev Downloader ---
+
+  fun prepareFullVideoDownload() {
+    pendingClipStartSeconds = null
+    pendingClipEndSeconds = null
+    formatRequestSequence++
+    _maglevState.update { it.copy(
+      availableQualities = emptyList(),
+      clipRangeLabel = null,
+      isClipProcessing = false,
+      selectedQualityHeight = it.selectedQualityHeight ?: 1080,
+      status = TaskProgressStatus.IDLE,
+      progress = 0f,
+      statusMessage = "Full-video mode. Check qualities to load full-video sizes."
+    ) }
+  }
 
   fun updateMaglevUrl(url: String) {
     if (url.trim() != resolvedMaglevUrl) {
@@ -224,10 +241,13 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
     _maglevState.update { it.copy(selectedQualityHeight = height) }
   }
 
-  private fun maglevSizeLabel(bytes: Long?, info: com.maglev.engine.MaglevMediaInfo): String {
+  private fun maglevSizeLabel(
+    bytes: Long?,
+    info: com.maglev.engine.MaglevMediaInfo,
+    start: Float? = pendingClipStartSeconds,
+    end: Float? = pendingClipEndSeconds,
+  ): String {
     if (bytes == null) return "Size unknown"
-    val start = pendingClipStartSeconds
-    val end = pendingClipEndSeconds
     val sourceDuration = info.durationSec
     val isClipEstimate = start != null && end != null && end > start &&
       sourceDuration != null && sourceDuration > 0.0
@@ -247,17 +267,21 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
       return
     }
     maglevJob?.cancel()
+    val requestId = ++formatRequestSequence
+    val requestedClipStart = pendingClipStartSeconds
+    val requestedClipEnd = pendingClipEndSeconds
     maglevJob = viewModelScope.launch {
-      _maglevState.update { it.copy(isResolvingFormats = true, statusMessage = "Reading source formats from Maglev…") }
+      _maglevState.update { it.copy(isResolvingFormats = true, availableQualities = emptyList(), statusMessage = "Reading source formats from Maglev…") }
       val result = MaglevDownloaderEngine.fetchFormats(getApplication(), url)
       val info = result.getOrElse { error ->
         _maglevState.update { it.copy(isResolvingFormats = false, statusMessage = "Could not fetch formats: " + (error.message ?: "Unknown error")) }
         return@launch
       }
+      if (requestId != formatRequestSequence || requestedClipStart != pendingClipStartSeconds || requestedClipEnd != pendingClipEndSeconds) return@launch
       val videoOptions = info.options.filter { !it.audioOnly && it.height != null }
       val qualities = videoOptions.groupBy { it.height!! }.map { (height, options) ->
         val best = options.maxByOrNull { it.estBytes ?: 0L } ?: options.first()
-        val size = maglevSizeLabel(best.estBytes, info)
+        val size = maglevSizeLabel(best.estBytes, info, requestedClipStart, requestedClipEnd)
         MaglevQuality(height, size, "${best.ext.uppercase()} · ${if (best.requiresMux) "audio included" else "source format"}")
       }.sortedByDescending { it.height }
       val audioAvailable = info.options.any { it.audioOnly }
@@ -298,7 +322,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         val options = info.options.filter { !it.audioOnly && it.height != null }
         val qualities = options.groupBy { it.height!! }.map { (height, group) ->
           val best = group.maxByOrNull { it.estBytes ?: 0L } ?: group.first()
-          val size = maglevSizeLabel(best.estBytes, info)
+          val size = maglevSizeLabel(best.estBytes, info, pendingClipStartSeconds, pendingClipEndSeconds)
           MaglevQuality(height, size, "${best.ext.uppercase()} · ${if (best.requiresMux) "audio included" else "source format"}")
         }.sortedByDescending { it.height }
         val previous = _maglevState.value.selectedQualityHeight
