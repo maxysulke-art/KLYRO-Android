@@ -250,66 +250,52 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun startMp4Import() {
-    if (_mp4State.value.urlInput.isBlank()) return
+    val raw = _mp4State.value.urlInput.trim()
+    val uri = runCatching { Uri.parse(raw) }.getOrNull()
+    if (uri == null || (uri.scheme != "http" && uri.scheme != "https") || !URLUtil.isValidUrl(raw)) {
+      _mp4State.update { it.copy(status = TaskProgressStatus.IDLE,
+        statusMessage = "Enter a valid direct HTTP/HTTPS MP4 URL.") }
+      return
+    }
+    if (raw.contains("youtube.com", true) || raw.contains("youtu.be", true)) {
+      _mp4State.update { it.copy(status = TaskProgressStatus.IDLE,
+        statusMessage = "Use a direct MP4 file URL, not a YouTube page URL.") }
+      return
+    }
     mp4Job?.cancel()
-    mp4Job =
-      viewModelScope.launch {
-        _mp4State.update {
-          it.copy(
-            status = TaskProgressStatus.RUNNING,
-            progress = 0.05f,
-            downloadedMb = "3.2 MB",
-            statusMessage = "Connecting to MP4 source (preview simulation)…",
-          )
-        }
-        val steps = 20
-        for (i in 1..steps) {
-          delay(110L)
-          val pct = i / steps.toFloat()
-          _mp4State.update {
-            it.copy(
-              progress = pct,
-              downloadedMb = "%.1f MB".format(pct * 64.8f),
-              statusMessage =
-                if (pct < 0.85f) "Buffering direct MP4 stream…" else "Validating MOOV atom & frames…",
-            )
+    mp4Job = viewModelScope.launch {
+      _mp4State.update { it.copy(status = TaskProgressStatus.RUNNING, progress = 0f,
+        downloadedMb = "0.0 MB", statusMessage = "Downloading authorized MP4…") }
+      try {
+        val file = mediaRepository.downloadDirectMp4(raw) { progress ->
+          _mp4State.update { state ->
+            state.copy(progress = progress ?: state.progress,
+              statusMessage = if (progress == null) "Receiving MP4 data…" else "Downloading MP4…")
           }
         }
-        _mp4State.update {
-          it.copy(
-            status = TaskProgressStatus.COMPLETED,
-            progress = 1f,
-            downloadedMb = "64.8 MB",
-            statusMessage = "MP4 preview imported • Connect native OkHttp/MediaStore for live files",
-          )
-        }
+        val fileUri = Uri.fromFile(file)
+        latestImportedUri = fileUri
+        val sizeMb = file.length() / 1_000_000f
+        _mp4State.update { it.copy(status = TaskProgressStatus.COMPLETED, progress = 1f,
+          downloadedMb = "%.1f MB".format(Locale.US, sizeMb),
+          totalMb = "%.1f MB".format(Locale.US, sizeMb),
+          statusMessage = "MP4 imported successfully. Open it in the editor.") }
+        loadLocalVideo(fileUri, file.name)
+      } catch (error: Exception) {
+        _mp4State.update { it.copy(status = TaskProgressStatus.IDLE, progress = 0f,
+          statusMessage = "Import failed: " + (error.message ?: "Network or file error")) }
       }
+    }
   }
 
   fun cancelMp4Import() {
     mp4Job?.cancel()
-    _mp4State.update {
-      it.copy(
-        status = TaskProgressStatus.CANCELLED,
-        progress = 0f,
-        downloadedMb = "0.0 MB",
-        statusMessage = "MP4 import cancelled",
-      )
-    }
+    _mp4State.update { it.copy(status = TaskProgressStatus.CANCELLED,
+      progress = 0f, statusMessage = "MP4 import cancelled.") }
   }
 
   fun loadMp4ResultIntoEditor() {
-    val fileName =
-      _mp4State.value.urlInput.substringAfterLast("/").substringBefore("?").ifBlank {
-        "Imported_Stream.mp4"
-      }
-    _editorState.update {
-      LocalEditorState(
-        clipTitle = fileName,
-        sourceDescription = "Direct MP4 Preview • 1080p • 64.8 MB",
-        previewRes = R.drawable.img_preview_alpine_drone_1797077793773,
-      )
-    }
+    latestImportedUri?.let { loadLocalVideo(it) }
   }
 
   // --- Local Video Editor ---
