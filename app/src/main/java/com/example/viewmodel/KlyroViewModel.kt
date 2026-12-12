@@ -483,7 +483,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         )
         latestExport = result
         _exportState.update { it.copy(stage = ExportStage.COMPLETED, progress = 1f,
-          fileName = outputName, targetPath = "Movies/KLYRO/" + outputName) }
+          fileName = outputName, targetPath = "Movies/KLYRO/" + outputName,
+          exportedFilePath = result.file.absolutePath) }
       } catch (error: Exception) {
         _exportState.update { it.copy(stage = ExportStage.CANCELLED, progress = 0f,
           savedToMoviesFolder = false) }
