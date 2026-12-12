@@ -295,6 +295,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun startMp4Import() {
+    pendingClipStartSeconds = null
+    pendingClipEndSeconds = null
     val raw = _mp4State.value.urlInput.trim()
     val uri = runCatching { Uri.parse(raw) }.getOrNull()
     if (uri == null || uri.scheme != "https" || !URLUtil.isValidUrl(raw)) {
@@ -350,6 +352,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   // --- Local Video Editor ---
 
   fun openProjectInEditor(project: RecentProject) {
+    pendingClipStartSeconds = null
+    pendingClipEndSeconds = null
     playbackJob?.cancel()
     _editorState.update {
       LocalEditorState(
@@ -366,6 +370,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun onDeviceVideoPicked(uriString: String, displayName: String?) {
+    pendingClipStartSeconds = null
+    pendingClipEndSeconds = null
     val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return
     latestImportedUri = uri
     loadLocalVideo(uri, displayName)
