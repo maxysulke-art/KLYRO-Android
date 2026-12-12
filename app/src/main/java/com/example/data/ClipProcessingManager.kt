@@ -1,0 +1,43 @@
+package com.example.data
+
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+
+/**
+ * Turns a Planner time range into a standalone MP4 after Maglev has downloaded
+ * the source. Normal Maglev downloads never pass through this class.
+ */
+class ClipProcessingManager(
+    private val mediaRepository: MediaRepository
+) {
+    @OptIn(UnstableApi::class)
+    suspend fun extractClip(
+        sourceUri: Uri,
+        startSeconds: Float,
+        endSeconds: Float,
+        onProgress: (Float) -> Unit
+    ): ClipExportResult {
+        require(startSeconds >= 0f && endSeconds > startSeconds) {
+            "The selected clip range is invalid."
+        }
+
+        val metadata = mediaRepository.extractVideoMetadata(sourceUri)
+        val durationSeconds = metadata.durationMs / 1000f
+        require(endSeconds <= durationSeconds + 0.25f) {
+            "The selected end time is beyond the source video's duration."
+        }
+
+        return mediaRepository.exportClip(
+            sourceUri = sourceUri,
+            startMs = (startSeconds * 1000f).toLong(),
+            endMs = (endSeconds * 1000f).toLong().coerceAtMost(metadata.durationMs),
+            videoWidth = metadata.width,
+            videoHeight = metadata.height,
+            format = AspectFormat.ORIGINAL,
+            panFraction = 0.5f,
+            targetShortSide = minOf(metadata.width, metadata.height),
+            onProgress = onProgress
+        )
+    }
+}
