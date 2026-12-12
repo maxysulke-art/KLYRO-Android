@@ -13,6 +13,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Crop
+import androidx.media3.effect.Presentation
+import androidx.media3.effect.VideoEffect
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
@@ -233,6 +235,7 @@ class MediaRepository(private val context: Context) {
         cropZoom: Float = 1f,
         cropOffsetX: Float = 0f,
         cropOffsetY: Float = 0f,
+        targetLongEdge: Int = 1080,
         onProgress: (Float) -> Unit
     ): ClipExportResult = withContext(Dispatchers.Main) {
         val fileName = "clip-${System.currentTimeMillis()}.mp4"
@@ -250,11 +253,34 @@ class MediaRepository(private val context: Context) {
             .build()
 
         val cropRect = calculateNormalizedCrop(videoWidth, videoHeight, format, panFraction, cropZoom, cropOffsetX, cropOffsetY)
-        val videoEffects = if (cropRect != null) {
-            listOf(Crop(cropRect.left, cropRect.right, cropRect.bottom, cropRect.top))
-        } else {
-            emptyList()
+        val sourceLongEdge = maxOf(videoWidth, videoHeight).coerceAtLeast(2)
+        val outputLongEdge = targetLongEdge.coerceAtLeast(2).coerceAtMost(sourceLongEdge)
+        val outputRatio = format.ratio ?: (videoWidth.toFloat() / videoHeight.coerceAtLeast(1))
+        fun evenDimension(value: Float): Int {
+            val rounded = value.toInt().coerceAtLeast(2)
+            return (rounded - rounded % 2).coerceAtLeast(2)
         }
+        val outputWidth = if (outputRatio >= 1f) {
+            evenDimension(outputLongEdge.toFloat())
+        } else {
+            evenDimension(outputLongEdge * outputRatio)
+        }
+        val outputHeight = if (outputRatio >= 1f) {
+            evenDimension(outputLongEdge / outputRatio)
+        } else {
+            evenDimension(outputLongEdge.toFloat())
+        }
+        val videoEffects = mutableListOf<VideoEffect>()
+        if (cropRect != null) {
+            videoEffects.add(Crop(cropRect.left, cropRect.right, cropRect.bottom, cropRect.top))
+        }
+        videoEffects.add(
+            Presentation.createForWidthAndHeight(
+                outputWidth,
+                outputHeight,
+                Presentation.LAYOUT_SCALE_TO_FIT
+            )
+        )
 
         val editedMediaItem = EditedMediaItem.Builder(mediaItem)
             .setEffects(Effects(emptyList(), videoEffects))
@@ -274,7 +300,9 @@ class MediaRepository(private val context: Context) {
                             ClipExportResult(
                                 file = outFile,
                                 fileName = fileName,
-                                fileSizeBytes = outFile.length()
+                                fileSizeBytes = outFile.length(),
+                                width = outputWidth,
+                                height = outputHeight
                             )
                         )
                     }
