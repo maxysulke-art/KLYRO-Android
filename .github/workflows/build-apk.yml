@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - integration/native-media-maglev
   workflow_dispatch:
     inputs:
       include_x86_64:
