@@ -78,11 +78,24 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
 
+      - name: Restore CI debug signing key
+        id: debugkey
+        uses: actions/cache/restore@v4
+        with:
+          path: debug.keystore
+          key: klyro-debug-keystore-v1
+
       - name: Create CI debug signing key
+        if: steps.debugkey.outputs.cache-hit != 'true'
         run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
-          fi
+          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+
+      - name: Cache CI debug signing key
+        if: steps.debugkey.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: debug.keystore
+          key: klyro-debug-keystore-v1
 
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
