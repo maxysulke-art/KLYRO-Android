@@ -200,7 +200,7 @@ fun MaglevDownloaderScreen(
           }
           Spacer(modifier = Modifier.height(8.dp))
           Text(
-            if (state.isClipProcessing) "Maglev has finished downloading the source. KLYRO is now extracting your selected timestamps." else "KLYRO checks the source first and only shows formats it can actually download.",
+            if (state.isClipProcessing) "Maglev has finished downloading the source. KLYRO is now extracting your selected timestamps." else state.clipRangeLabel?.let { "Planned clip: $it. Maglev downloads the source, then extracts this range." } ?: "KLYRO checks the source first and only shows formats it can actually download.",
             style = MaterialTheme.typography.bodySmall,
             color = KlyroTextSecondary,
           )
