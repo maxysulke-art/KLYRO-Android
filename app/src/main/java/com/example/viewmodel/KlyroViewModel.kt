@@ -6,6 +6,7 @@ import android.webkit.URLUtil
 import androidx.lifecycle.AndroidViewModel
 import com.example.data.AspectFormat
 import com.example.data.ClipExportResult
+import com.example.data.ClipProcessingManager
 import com.example.data.MediaRepository
 import com.example.domain.YouTubeParser
 import com.maglev.engine.MaglevDownloadState
@@ -43,6 +44,7 @@ import kotlinx.coroutines.launch
  */
 class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   private val mediaRepository = MediaRepository(application.applicationContext)
+  private val clipProcessingManager = ClipProcessingManager(mediaRepository)
   private var latestImportedUri: Uri? = null
   private var latestExport: ClipExportResult? = null
   private var activeMaglevDownloadId: String? = null
@@ -184,7 +186,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         urlInput = planner.urlInput.trim(),
         status = TaskProgressStatus.IDLE,
         progress = 0f,
-        statusMessage = "Original video loaded. The selected time range will be applied in the editor.",
+        isClipProcessing = false,
+        statusMessage = "Clip range ready. Maglev will download the source, then extract the selected section.",
       )
     }
   }
@@ -310,13 +313,53 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
           }
           is MaglevDownloadState.Completed -> {
             activeMaglevDownloadId = null
-            val uri = Uri.fromFile(item.file)
-            latestImportedUri = uri
-            _maglevState.update { it.copy(status = TaskProgressStatus.COMPLETED, progress = 1f,
-              speedLabel = "0 MB/s", etaLabel = "Done",
-              downloadedLabel = "%.1f MB".format(Locale.US, item.file.length() / 1_000_000f),
-              statusMessage = "Download complete. Open it in the editor.") }
-            loadLocalVideo(uri, item.fileName)
+            val sourceUri = Uri.fromFile(item.file)
+            val requestedStart = pendingClipStartSeconds
+            val requestedEnd = pendingClipEndSeconds
+            if (requestedStart != null && requestedEnd != null) {
+              _maglevState.update { it.copy(status = TaskProgressStatus.RUNNING, progress = 0.9f,
+                isClipProcessing = true, statusMessage = "Source downloaded. Extracting your selected clip…") }
+              try {
+                val clip = clipProcessingManager.extractClip(
+                  sourceUri = sourceUri,
+                  startSeconds = requestedStart,
+                  endSeconds = requestedEnd,
+                  onProgress = { value ->
+                    _maglevState.update { state -> state.copy(
+                      progress = 0.9f + (value.coerceIn(0f, 1f) * 0.1f),
+                      isClipProcessing = true,
+                      statusMessage = "Extracting selected clip…"
+                    ) }
+                  }
+                )
+                item.file.delete()
+                pendingClipStartSeconds = null
+                pendingClipEndSeconds = null
+                val clipUri = Uri.fromFile(clip.file)
+                latestImportedUri = clipUri
+                _maglevState.update { it.copy(status = TaskProgressStatus.COMPLETED, progress = 1f,
+                  isClipProcessing = false, speedLabel = "0 MB/s", etaLabel = "Done",
+                  downloadedLabel = "%.1f MB".format(Locale.US, clip.fileSizeBytes / 1_000_000f),
+                  statusMessage = "Selected clip ready. Open it in the editor or export it.") }
+                loadLocalVideo(clipUri, clip.fileName)
+              } catch (cancelled: CancellationException) {
+                throw cancelled
+              } catch (error: Exception) {
+                latestImportedUri = sourceUri
+                _maglevState.update { it.copy(status = TaskProgressStatus.COMPLETED, progress = 1f,
+                  isClipProcessing = false, speedLabel = "0 MB/s", etaLabel = "Source downloaded",
+                  downloadedLabel = "%.1f MB".format(Locale.US, item.file.length() / 1_000_000f),
+                  statusMessage = "Clip extraction failed. The original is available with your selected trim range in the editor.") }
+                loadLocalVideo(sourceUri, item.fileName)
+              }
+            } else {
+              latestImportedUri = sourceUri
+              _maglevState.update { it.copy(status = TaskProgressStatus.COMPLETED, progress = 1f,
+                isClipProcessing = false, speedLabel = "0 MB/s", etaLabel = "Done",
+                downloadedLabel = "%.1f MB".format(Locale.US, item.file.length() / 1_000_000f),
+                statusMessage = "Download complete. Open it in the editor.") }
+              loadLocalVideo(sourceUri, item.fileName)
+            }
           }
           is MaglevDownloadState.Failed -> {
             activeMaglevDownloadId = null
@@ -337,7 +380,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
     maglevJob?.cancel()
     activeMaglevDownloadId?.let { MaglevDownloaderEngine.cancelDownload(it) }
     activeMaglevDownloadId = null
-    _maglevState.update { it.copy(status = TaskProgressStatus.CANCELLED, progress = 0f,
+    _maglevState.update { it.copy(status = TaskProgressStatus.CANCELLED, progress = 0f, isClipProcessing = false,
       speedLabel = "0 MB/s", etaLabel = "--", statusMessage = "Download cancelled.") }
   }
 
