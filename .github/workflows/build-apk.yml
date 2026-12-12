@@ -1,5 +1,9 @@
 name: Build KLYRO APK with Maglev Core
 
+concurrency:
+  group: klyro-native-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
