@@ -327,7 +327,7 @@ fun Mp4ImporterScreen(
         }
 
         PrototypeNoticeBanner(
-          text = "MP4 Importer previews download progress UI only. Live HTTP streaming requires native OkHttp / DownloadManager integration.",
+          text = "Import a direct HTTPS MP4 URL that you are authorized to download. The file is stored locally for editing.",
         )
       }
     }
