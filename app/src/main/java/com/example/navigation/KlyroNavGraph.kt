@@ -76,7 +76,10 @@ fun KlyroNavGraph(
       HomeScreen(
         recentProjects = recentProjects,
         onNavigateToYouTubePlanner = { navController.navigate(KlyroRoutes.YOUTUBE_PLANNER) },
-        onNavigateToMaglev = { navController.navigate(KlyroRoutes.MAGLEV_DOWNLOADER) },
+        onNavigateToMaglev = {
+          viewModel.prepareFullVideoDownload()
+          navController.navigate(KlyroRoutes.MAGLEV_DOWNLOADER)
+        },
         onNavigateToMp4Importer = { navController.navigate(KlyroRoutes.MP4_IMPORTER) },
         onNavigateToEditor = { navController.navigate(KlyroRoutes.LOCAL_EDITOR) },
         onOpenRecentProject = { project ->
