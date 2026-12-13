@@ -84,22 +84,27 @@ class MediaRepository(private val context: Context) {
                 throw IOException("HTTP $statusCode")
             }
 
-            val contentType = (conn.contentType ?: "").lowercase(Locale.US)
+            val contentType = (conn.contentType ?: "").substringBefore(';').trim().lowercase(Locale.US)
             val pathLower = URL(currentUrl).path.lowercase(Locale.US)
             val queryLower = URL(currentUrl).query.orEmpty().lowercase(Locale.US)
             val looksLikeMp4 = pathLower.endsWith(".mp4") || queryLower.contains(".mp4")
-            if (contentType.contains("text/html") || (!contentType.contains("video/") && !looksLikeMp4)) {
-                throw IOException("The link did not return a recognizable video file.")
+            val isMp4Mime = contentType == "video/mp4" ||
+                contentType == "application/mp4" ||
+                contentType == "video/x-m4v"
+            val isGenericMp4 = looksLikeMp4 &&
+                (contentType.isBlank() || contentType == "application/octet-stream")
+            if (!isMp4Mime && !isGenericMp4) {
+                throw IOException("The link did not return an MP4 video file.")
             }
 
             val totalBytes = conn.contentLengthLong
             val outFile = File(context.cacheDir, "authorized_${System.currentTimeMillis()}.mp4")
             var completed = false
             try {
+                var downloaded = 0L
                 conn.inputStream.use { input ->
                     FileOutputStream(outFile).use { output ->
                         val buffer = ByteArray(16 * 1024)
-                        var downloaded = 0L
                         while (true) {
                             if (!isActive) throw CancellationException("MP4 download cancelled.")
                             val read = input.read(buffer)
@@ -116,6 +121,9 @@ class MediaRepository(private val context: Context) {
                     }
                 }
                 if (outFile.length() == 0L) throw IOException("Downloaded file is empty.")
+                if (totalBytes > 0L && downloaded != totalBytes) {
+                    throw IOException("The MP4 download ended early. Retry on a stable connection.")
+                }
                 completed = true
                 outFile
             } finally {
@@ -135,11 +143,14 @@ class MediaRepository(private val context: Context) {
                 retriever.setDataSource(context, uri)
             }
             val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ?.toLongOrNull()?.coerceAtLeast(500L) ?: 0L
+                ?.toLongOrNull()?.takeIf { it > 0L }
+                ?: throw IOException("KLYRO could not read the video's duration.")
             val rawWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
-                ?.toIntOrNull() ?: 1280
+                ?.toIntOrNull()?.takeIf { it > 0 }
+                ?: throw IOException("KLYRO could not read the video's width.")
             val rawHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
-                ?.toIntOrNull() ?: 720
+                ?.toIntOrNull()?.takeIf { it > 0 }
+                ?: throw IOException("KLYRO could not read the video's height.")
             val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
                 ?.toIntOrNull() ?: 0
 
