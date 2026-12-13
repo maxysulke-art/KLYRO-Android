@@ -10,9 +10,9 @@ class MaglevDownloadStateMapperTest {
     private val folder: File = createTempDirectory("klyro-state-test").toFile()
 
     @Test
-    fun queuedDoesNotMasqueradeAsDownloading() {
+    fun queuedUsesNativeHeldBytesForProgress() {
         val state = MaglevDownloadStateMapper.map(
-            mapOf("state" to "queued", "size" to 100L, "downloaded" to 5L),
+            mapOf("state" to "queued", "size" to 100L, "held" to 5L),
             "dl-1", folder, "video.mp4",
         )
         assertTrue(state is MaglevDownloadState.Waiting)
@@ -20,9 +20,9 @@ class MaglevDownloadStateMapperTest {
     }
 
     @Test
-    fun pausedPreservesReasonAndProgress() {
+    fun pausedUsesNativePauseTagAndHeldBytes() {
         val state = MaglevDownloadStateMapper.map(
-            mapOf("state" to "paused", "paused_by" to "wifi_only", "size" to 100L, "downloaded" to 5L),
+            mapOf("state" to "paused", "paused_tag" to "wifi_only", "size" to 100L, "held" to 5L),
             "dl-2", folder, "video.mp4",
         )
         assertTrue(state is MaglevDownloadState.Paused)
@@ -32,20 +32,35 @@ class MaglevDownloadStateMapperTest {
     }
 
     @Test
-    fun onlyDownloadingStateReportsTransferSpeed() {
+    fun downloadingUsesNativeHeldBytesAndReportsTransferSpeed() {
         val state = MaglevDownloadStateMapper.map(
-            mapOf("state" to "downloading", "size" to 100L, "downloaded" to 5L, "down_bps" to 20L),
+            mapOf("state" to "downloading", "size" to 100L, "held" to 5L, "down_bps" to 20L),
             "dl-3", folder, "video.mp4",
         )
         assertTrue(state is MaglevDownloadState.Downloading)
-        assertEquals(20L, (state as MaglevDownloadState.Downloading).speedBps)
+        state as MaglevDownloadState.Downloading
+        assertEquals(5L, state.downloadedBytes)
+        assertEquals(20L, state.speedBps)
+        assertEquals(0.05f, state.progress, 0.0001f)
+    }
+
+    @Test
+    fun nativeErrorObjectPreservesActualFailureMessage() {
+        val state = MaglevDownloadStateMapper.map(
+            mapOf("state" to "error", "error" to mapOf("code" to "HTTP_STATUS", "message" to "Server returned HTTP 403")),
+            "dl-4", folder, "video.mp4",
+        )
+        assertTrue(state is MaglevDownloadState.Failed)
+        state as MaglevDownloadState.Failed
+        assertEquals("HTTP_STATUS", state.code)
+        assertEquals("Server returned HTTP 403", state.message)
     }
 
     @Test
     fun unknownStateFailsClearlyInsteadOfShowingFakeProgress() {
         val state = MaglevDownloadStateMapper.map(
             mapOf("state" to "unexpected"),
-            "dl-4", folder, "video.mp4",
+            "dl-5", folder, "video.mp4",
         )
         assertTrue(state is MaglevDownloadState.Failed)
         assertEquals("UNKNOWN_STATE", (state as MaglevDownloadState.Failed).code)
@@ -55,7 +70,7 @@ class MaglevDownloadStateMapperTest {
     fun needsLinkIsAnActionableFailure() {
         val state = MaglevDownloadStateMapper.map(
             mapOf("state" to "needs_link"),
-            "dl-5", folder, "video.mp4",
+            "dl-6", folder, "video.mp4",
         )
         assertTrue(state is MaglevDownloadState.Failed)
         assertEquals("NEEDS_LINK", (state as MaglevDownloadState.Failed).code)
