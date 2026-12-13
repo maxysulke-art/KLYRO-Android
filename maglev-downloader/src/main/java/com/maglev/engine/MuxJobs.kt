@@ -67,14 +67,15 @@ internal class MuxTracker {
             for (d in downloads) {
                 val id = d["id"] as? String ?: continue
                 if (d["state"] == "verifying" && d["mux_needed"] == true) {
+                    val folder = d["folder"] as? String
+                    val name = d["name"] as? String
+                    if (folder.isNullOrBlank() || name.isNullOrBlank()) continue
                     waiting.add(id)
                     if (started.add(id)) {
-                        val folder = d["folder"] as? String
-                        val name = d["name"] as? String
                         val extractAudio = d["extract_audio"] == true
                         val convert = AudioConvert.from(d["audio_convert"])
                         val remux = !extractAudio && d["remux_to_mp4"] == true
-                        if (folder != null && name != null) jobs.add(MuxJob(id, folder, name, extractAudio, convert, remux))
+                        jobs.add(MuxJob(id, folder, name, extractAudio, convert, remux))
                     }
                 }
             }
@@ -170,7 +171,9 @@ internal object MuxRunner {
                 else -> StreamMuxer.failedMessage(job.extractAudio)
             }
         }
-        val told = finish(job.id, ok, message ?: "")
+        // JNI/reporting failures must not escape the mux worker and strand this id in the
+        // tracker's started set. A later poll can safely retry the report.
+        val told = runCatching { finish(job.id, ok, message ?: "") }.getOrDefault(false)
         if (told) return if (ok) MuxOutcome.JOINED else MuxOutcome.FAILED_REPORTED
         if (ok && createdNow) {
             try {

@@ -6,6 +6,11 @@ import com.yausername.youtubedl_android.YoutubeDLRequest
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Extracts video formats and media metadata via Maglev's pinned `youtubedl-android` integration
@@ -19,6 +24,9 @@ internal object MaglevVideoExtractor {
     @Volatile
     private var initialized = false
     private val processSeq = AtomicLong(0L)
+    private val workers = Executors.newCachedThreadPool { runnable ->
+        Thread(runnable, "maglev-format-lookup").apply { isDaemon = true }
+    }
 
     private val TOP_KEYS = listOf(
         "id", "title", "uploader", "thumbnail", "duration", "extractor_key",
@@ -72,7 +80,24 @@ internal object MaglevVideoExtractor {
         runCatching { YoutubeDL.destroyProcessById(processId) }
     }
 
-    fun resolve(context: Context, url: String, processId: String = nextProcessId()): VideoSiteInfo.Info {
+    suspend fun resolve(context: Context, url: String): VideoSiteInfo.Info =
+        suspendCancellableCoroutine { continuation ->
+            val processId = nextProcessId()
+            val task: Future<*> = workers.submit {
+                try {
+                    val result = resolveBlocking(context, url, processId)
+                    if (continuation.isActive) continuation.resume(result)
+                } catch (failure: Throwable) {
+                    if (continuation.isActive) continuation.resumeWithException(failure)
+                }
+            }
+            continuation.invokeOnCancellation {
+                cancel(processId)
+                task.cancel(true)
+            }
+        }
+
+    private fun resolveBlocking(context: Context, url: String, processId: String): VideoSiteInfo.Info {
         val cleanUrl = url.trim()
         if (!cleanUrl.startsWith("http://", ignoreCase = true) && !cleanUrl.startsWith("https://", ignoreCase = true)) {
             throw MaglevVideoException("INVALID_URL", "Enter a valid http(s) video URL.")

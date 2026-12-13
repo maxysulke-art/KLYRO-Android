@@ -96,6 +96,43 @@ class MaglevDownloaderUnitTest {
     }
 
     @Test
+    fun muxTrackerDoesNotRememberJobUntilRequiredPathsExist() {
+        val dir = createTempDirectory("mux-missing-paths").toFile()
+        try {
+            val tracker = MuxTracker()
+            val incomplete = listOf(mapOf("id" to "dl-2", "state" to "verifying", "mux_needed" to true))
+            assertTrue(tracker.claim(incomplete).isEmpty())
+
+            val complete = listOf(mapOf(
+                "id" to "dl-2", "state" to "verifying", "mux_needed" to true,
+                "folder" to dir.absolutePath, "name" to "ready.mp4"
+            ))
+            assertEquals(1, tracker.claim(complete).size)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun muxRunnerContainsFinishCallbackFailureAndRemovesNewOutput() {
+        val dir = createTempDirectory("mux-finish-failure").toFile()
+        try {
+            val video = File(dir, "clip.mp4.video.part").apply { writeBytes(byteArrayOf(1)) }
+            val audio = File(dir, "clip.mp4.audio.part").apply { writeBytes(byteArrayOf(1)) }
+            val job = MuxJob("dl-3", dir.absolutePath, "clip.mp4")
+            val outcome = MuxRunner.run(
+                job = job,
+                mux = { _, _, output -> output.writeBytes(byteArrayOf(1, 2, 3)) },
+                finish = { _, _, _ -> throw IllegalStateException("JNI unavailable") },
+            )
+            assertEquals(MuxOutcome.NOT_REPORTED, outcome)
+            assertFalse(job.output.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun muxTrackerClaimsWaitingJobOnceAndMuxRunnerReportsFailureOnMissingParts() {
         val dir = createTempDirectory("mux-test").toFile()
         try {

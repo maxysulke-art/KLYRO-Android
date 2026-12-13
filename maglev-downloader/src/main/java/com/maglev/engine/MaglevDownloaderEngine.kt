@@ -262,17 +262,39 @@ object MaglevDownloaderEngine {
         if (nativeInitialized) return null
         synchronized(lifecycleLock) {
             if (nativeInitialized) return null
-            val session = sessionDir(context).apply { mkdirs() }.absolutePath
-            val downloads = downloadsDir(context).apply { mkdirs() }.absolutePath
-            runCatching { NativeCore.nativeSetNetworkOff(false) }
-            val res = Json.parseObject(NativeCore.nativeInit("", session, downloads))
+            val sessionDir = sessionDir(context)
+            if (!sessionDir.exists() && !sessionDir.mkdirs()) {
+                return MaglevDownloadState.Failed("SESSION_STORAGE_UNAVAILABLE", "KLYRO could not create Maglev's session folder.")
+            }
+            val downloadDir = downloadsDir(context)
+            if (!downloadDir.exists() && !downloadDir.mkdirs()) {
+                return MaglevDownloadState.Failed("DOWNLOAD_STORAGE_UNAVAILABLE", "KLYRO could not create Maglev's download folder.")
+            }
+
+            // This setting is process-wide and must be applied before nativeInit.
+            val networkRes = Json.parseObject(NativeCore.nativeSetNetworkOff(false))
+            if (networkRes["ok"] != true) {
+                return MaglevDownloadState.Failed(
+                    networkRes["code"] as? String ?: "NETWORK_INIT_FAILED",
+                    networkRes["message"] as? String ?: "Maglev could not initialize network access.",
+                )
+            }
+
+            val res = Json.parseObject(NativeCore.nativeInit("", sessionDir.absolutePath, downloadDir.absolutePath))
             if (res["ok"] != true) {
                 val code = res["code"] as? String ?: "INIT_FAILED"
                 val msg = res["message"] as? String ?: "Failed to initialize Maglev core."
                 return MaglevDownloadState.Failed(code, msg)
             }
+
             // Clear the Rust startup governance hold so link/stream downloads run immediately.
-            runCatching { NativeCore.nativeSetTransfersAllowed(true, REASON_STARTUP) }
+            val transferRes = Json.parseObject(NativeCore.nativeSetTransfersAllowed(true, REASON_STARTUP))
+            if (transferRes["ok"] != true) {
+                return MaglevDownloadState.Failed(
+                    transferRes["code"] as? String ?: "STARTUP_HOLD_FAILED",
+                    transferRes["message"] as? String ?: "Maglev could not release its startup transfer hold.",
+                )
+            }
             nativeInitialized = true
             return null
         }
