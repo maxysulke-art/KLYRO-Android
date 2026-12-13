@@ -255,12 +255,17 @@ abstract class AlignFfmpeg @Inject constructor(
         check(names.containsAll(replacements.keys)) {
           "libffmpeg.zip.so for $abi is missing a rebuilt WebP library or libc++_shared.so"
         }
-        for (entry in zip.entries) {
-          if (entry.isUnixSymlink) continue
-          val elf = zip.getInputStream(entry).use { it.readBytes() }
-          val align = minLoadAlign(elf) ?: continue
-          check(align >= 16384) {
-            "${entry.name} in libffmpeg.zip.so for $abi is aligned to $align bytes"
+        // 16 KB page-size compatibility is required for 64-bit Android ABIs.
+        // Keep the 32-bit ARM archive patched for its libc++ dependency, without
+        // rejecting its legacy 4 KB ELF layout.
+        if (abi != "armeabi-v7a") {
+          for (entry in zip.entries) {
+            if (entry.isUnixSymlink) continue
+            val elf = zip.getInputStream(entry).use { it.readBytes() }
+            val align = minLoadAlign(elf) ?: continue
+            check(align >= 16384) {
+              "${entry.name} in libffmpeg.zip.so for $abi is aligned to $align bytes"
+            }
           }
         }
       }
