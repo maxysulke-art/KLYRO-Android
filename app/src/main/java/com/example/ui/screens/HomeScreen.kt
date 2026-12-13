@@ -96,19 +96,14 @@ fun HomeScreen(
     else com.example.viewmodel.RecentDownloadsRefresh.request()
   }
   val spec = LocalKlyroThemeSpec.current
-  val lightInk = spec.isLight || spec.style == com.example.ui.theme.KlyroVisualStyle.NEOBRUTALISM ||
-    spec.style == com.example.ui.theme.KlyroVisualStyle.FLAT_EDITORIAL ||
-    spec.style == com.example.ui.theme.KlyroVisualStyle.BOLD_POP_BENTO
-  val cards = when (spec.style) {
-    com.example.ui.theme.KlyroVisualStyle.ORION_EXPRESSIVE -> if (spec.isLight) listOf(Color(0xFFDCE8F4), Color(0xFFEBDDED), Color(0xFFD8ECE8), Color(0xFFDCEBDD)) else listOf(Color(0xFF17253F), Color(0xFF38223F), Color(0xFF123C3B), Color(0xFF1D402F))
-    com.example.ui.theme.KlyroVisualStyle.NEOBRUTALISM -> listOf(Color(0xFFFFD426), Color(0xFF34D353), Color(0xFFFF8C72), Color(0xFFFFFCF4))
-    com.example.ui.theme.KlyroVisualStyle.SOFT_NEUMORPHISM -> List(4) { spec.surface }
-    com.example.ui.theme.KlyroVisualStyle.LIQUID_GLASS -> if (spec.isLight) listOf(Color(0xFFE1F1F5), Color(0xFFEAE4F8), Color(0xFFF8E7E0), Color(0xFFE2EAF6)) else listOf(Color(0xB8294058), Color(0xB83D315A), Color(0xB82D555A), Color(0xB849465C))
-    com.example.ui.theme.KlyroVisualStyle.BOLD_POP_BENTO -> listOf(Color(0xFFDDF948), Color(0xFFFF63B8), Color(0xFF2CE574), Color(0xFF4B8BF5))
-    com.example.ui.theme.KlyroVisualStyle.FLAT_EDITORIAL -> listOf(Color(0xFFE3EBD7), Color(0xFFDDE8C8), Color(0xFFEDF4E2), Color(0xFFD4E3BD))
+  val lightInk = spec.isLight
+  val cards = if (spec.isLight) {
+    listOf(Color(0xFFDCE8F4), Color(0xFFEBDDED), Color(0xFFD8ECE8), Color(0xFFDCEBDD))
+  } else {
+    listOf(Color(0xFF17253F), Color(0xFF38223F), Color(0xFF123C3B), Color(0xFF1D402F))
   }
   val ink = if (lightInk) Color(0xFF141612) else Color.White
-  val badgeInk = if (spec.style == com.example.ui.theme.KlyroVisualStyle.ORION_EXPRESSIVE || spec.style == com.example.ui.theme.KlyroVisualStyle.NEOBRUTALISM || spec.style == com.example.ui.theme.KlyroVisualStyle.BOLD_POP_BENTO || spec.style == com.example.ui.theme.KlyroVisualStyle.FLAT_EDITORIAL) Color(0xFF141612) else ink
+  val badgeInk = Color(0xFF141612)
   Column(Modifier.fillMaxSize().background(spec.background).statusBarsPadding().padding(horizontal = 16.dp)) {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp)) {

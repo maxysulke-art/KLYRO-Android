@@ -153,7 +153,7 @@ fun KlyroQuickToggleGrid(
     userScrollEnabled = false,
   ) {
     items(toggles, key = { it.id }) { item ->
-      KlyroQuickTogglePill(item.title, item.icon, item.checked) { onToggle(item.id, it) }
+      KlyroQuickTogglePill(item.title, item.icon, item.checked, onCheckedChange = { onToggle(item.id, it) })
     }
   }
 }

@@ -7,7 +7,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 enum class KlyroSurfaceTreatment { ORGANIC }
-enum class KlyroCardDensity { COMFORTABLE, SPACIOUS }
+enum class KlyroCardDensity { COMPACT, COMFORTABLE, SPACIOUS }
 
 data class KlyroThemeSpec(
   val style: KlyroVisualStyle,
