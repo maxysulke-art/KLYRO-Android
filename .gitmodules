@@ -1,3 +1,0 @@
-[submodule "third_party/Maglev"]
-	path = third_party/Maglev
-	url = https://github.com/Kaos599/Maglev.git

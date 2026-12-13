@@ -23,4 +23,3 @@ dependencyResolutionManagement {
 rootProject.name = "KLYRO"
 
 include(":app")
-include(":maglev-engine")

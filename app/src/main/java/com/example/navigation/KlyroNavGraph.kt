@@ -16,7 +16,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.ui.screens.ExportScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LocalVideoEditorScreen
-import com.example.ui.screens.MaglevDownloaderScreen
+import com.example.ui.screens.DownloaderScreen
 import com.example.ui.screens.Mp4ImporterScreen
 import com.example.ui.screens.YouTubePlannerScreen
 import com.example.viewmodel.KlyroViewModel
@@ -24,7 +24,7 @@ import com.example.viewmodel.KlyroViewModel
 object KlyroRoutes {
   const val HOME = "home"
   const val YOUTUBE_PLANNER = "youtube_planner"
-  const val MAGLEV_DOWNLOADER = "maglev_downloader"
+  const val DOWNLOADER = "youtube_downloader"
   const val MP4_IMPORTER = "mp4_importer"
   const val LOCAL_EDITOR = "local_editor"
   const val EXPORT = "export"
@@ -38,7 +38,7 @@ fun KlyroNavGraph(
 ) {
   val recentProjects by viewModel.recentProjects.collectAsStateWithLifecycle()
   val plannerState by viewModel.plannerState.collectAsStateWithLifecycle()
-  val maglevState by viewModel.maglevState.collectAsStateWithLifecycle()
+  val downloaderState by viewModel.downloaderState.collectAsStateWithLifecycle()
   val mp4State by viewModel.mp4State.collectAsStateWithLifecycle()
   val editorState by viewModel.editorState.collectAsStateWithLifecycle()
   val exportState by viewModel.exportState.collectAsStateWithLifecycle()
@@ -76,7 +76,7 @@ fun KlyroNavGraph(
       HomeScreen(
         recentProjects = recentProjects,
         onNavigateToYouTubePlanner = { navController.navigate(KlyroRoutes.YOUTUBE_PLANNER) },
-        onNavigateToMaglev = { navController.navigate(KlyroRoutes.MAGLEV_DOWNLOADER) },
+        onNavigateToDownloader = { navController.navigate(KlyroRoutes.DOWNLOADER) },
         onNavigateToMp4Importer = { navController.navigate(KlyroRoutes.MP4_IMPORTER) },
         onNavigateToEditor = { navController.navigate(KlyroRoutes.LOCAL_EDITOR) },
         onOpenRecentProject = { project ->
@@ -96,23 +96,26 @@ fun KlyroNavGraph(
         onApplyPreset = viewModel::applyPlannerSamplePreset,
         onGenerateClipLink = viewModel::generateClipLink,
         onTogglePlayback = viewModel::togglePlannerPreviewPlayback,
-        onSendToMaglev = {
-          viewModel.sendClipToMaglev()
-          navController.navigate(KlyroRoutes.MAGLEV_DOWNLOADER)
+        onSendToDownloader = {
+          viewModel.sendClipToDownloader()
+          navController.navigate(KlyroRoutes.DOWNLOADER)
         },
       )
     }
 
-    composable(KlyroRoutes.MAGLEV_DOWNLOADER) {
-      MaglevDownloaderScreen(
-        state = maglevState,
+    composable(KlyroRoutes.DOWNLOADER) {
+      DownloaderScreen(
+        state = downloaderState,
         onBack = { navController.popBackStack() },
-        onUrlChange = viewModel::updateMaglevUrl,
-        onSelectQuality = viewModel::selectMaglevQuality,
-        onStartDownload = viewModel::startMaglevDownload,
-        onCancelDownload = viewModel::cancelMaglevDownload,
+        onUrlChange = viewModel::updateDownloaderUrl,
+        onSelectFormat = viewModel::selectDownloaderFormat,
+        onLoadInfo = viewModel::fetchDownloaderInfo,
+        onStartChange = viewModel::updateDownloaderStart,
+        onEndChange = viewModel::updateDownloaderEnd,
+        onStartDownload = viewModel::startDownloaderDownload,
+        onCancelDownload = viewModel::cancelDownloaderDownload,
         onOpenInEditor = {
-          viewModel.loadMaglevResultIntoEditor()
+          viewModel.loadDownloaderResultIntoEditor()
           navController.navigate(KlyroRoutes.LOCAL_EDITOR)
         },
       )

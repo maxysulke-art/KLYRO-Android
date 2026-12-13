@@ -3,27 +3,33 @@
 These rules apply to every future change, build, and release in this repository.
 
 ## Read before editing
-- Read the complete target file and its imports, callers, related configuration, and dependencies before editing.
+- Read every target file in full, including imports, callers, related configuration, and dependencies before editing.
 - Verify Gradle, AGP, Kotlin, and Android APIs against the versions pinned in this repository. Do not guess API behavior.
-- Inspect the full CI failure log, including the complete `* What went wrong:` section and every Kotlin/Java `e:` compiler diagnostic.
+- Inspect the full CI failure log, including the complete `* What went wrong:` section and every Kotlin/Java compiler diagnostic.
 
-## Maglev engine integrity
-- Keep the upstream Maglev engine source files completely unmodified, including `EngineHost.kt`, `NativeCore.kt`, `DebugDumpReceiver.kt`, and all `com.maglev.engine` upstream source files.
-- Keep JNI package/class identity exactly `com.maglev.engine.NativeCore`; do not rename packages, classes, or JNI symbols.
-- Do not recreate or replace Maglev's downloader. All video extraction, HLS/DASH stream handling, audio/video merging, and background transfers must run through the pinned official Maglev native engine.
-- Keep KLYRO's `MaglevEngineBridge.kt` and standalone `PrDebugHooks.kt` under `maglev-engine/src/main/kotlin/com/maglev/engine/` (in their package subdirectories as applicable). Do not copy these adapter/stub files into the generated Maglev source directory.
-- Keep the pinned Maglev source generation isolated to upstream Maglev files. Exclude Expo-only wrappers only where KLYRO has a deliberate standalone replacement.
+## Downloader architecture
+- KLYRO has one YouTube downloader engine: `youtubedl-android 0.18.1` plus its matching FFmpeg runtime.
+- Keep yt-dlp initialization and updates off the main thread. Surface initialization, extraction, and download errors to the UI; never silently replace them with simulated success.
+- Populate quality choices from the actual `VideoInfo.formats` returned by yt-dlp. Never add hardcoded resolutions, bitrates, or file-size estimates.
+- Route extraction, format selection, downloading, merging, and timestamp clipping through yt-dlp/FFmpeg. Do not recreate a downloader.
+- Keep process IDs unique and use `destroyProcessById` for real cancellation.
+- Save completed media through Android MediaStore to the public KLYRO media folders and verify the resulting URI/file.
+- Keep the bundled native ABI set explicit and verify the Python, QuickJS, and FFmpeg libraries are packaged for every supported ABI.
+- The library requires `android:extractNativeLibs="true"` and legacy JNI packaging so its bundled runtime can be extracted into `nativeLibraryDir`. Do not revert these settings without a verified replacement design.
+- The published FFmpeg 0.18.1 archive contains five 4 KB-aligned WebP libraries inside `libffmpeg.zip.so`, and omits `libc++_shared.so` required by its bundled `librubberband.so`. Keep the `AlignFfmpeg` Gradle task: it rebuilds those five WebP libraries for 16 KB pages using pinned libwebp 1.6.0 source and a verified SHA-256, adds the matching NDK `libc++_shared.so` for each ABI, then validates every ELF in the rebuilt archive.
+- The FFmpeg alignment task requires Android NDK `28.2.13676358` and CMake `3.22.1`; CI must install both before Gradle runs.
+- Maven Central is the dependency repository for the published 0.18.1 artifacts; do not add JitPack without a demonstrated dependency that requires it.
+- Review GPL-3.0 obligations before distributing builds that bundle the downloader runtime.
 
 ## Android build requirements
-- Both `:app` and `:maglev-engine` must compile and target Java 17 (`JavaVersion.VERSION_17` and Kotlin JVM target 17).
-- Do not put Gradle `Provider` instances into `android.sourceSets`.
-- Register generated Kotlin sources through `androidComponents.onVariants` and `variant.sources.kotlin`.
-- Keep `packaging.jniLibs.useLegacyPackaging = false` for 16 KB ELF page-size compatibility.
-- Preserve the native ABI set and verify the packaged `libmaglev_core.so` libraries and ELF LOAD alignment for every supported ABI.
+- The app must compile and target Java 17 (`JavaVersion.VERSION_17` and Kotlin JVM target 17).
+- Preserve the pinned AGP 9.1.1 and Gradle 9.3.1 versions unless a tested migration is explicitly requested.
+- Keep compileSdk/targetSdk and ABI filters compatible with the selected native artifacts.
+- Keep release shrinking disabled unless reflection and native-library keep rules are verified.
 
 ## Zero-blind-commit process
-- Before any push, audit every modified Kotlin, Gradle, manifest, and workflow file end-to-end.
+- Before any push, audit every modified Kotlin, Gradle, manifest, workflow, and documentation file end-to-end.
 - For a failed build, identify every diagnostic and its root cause; fix all confirmed issues together in one coherent change.
-- Before pushing, provide the user the complete root-cause list and a checklist of files, protected files, configuration invariants, and checks completed.
+- Before pushing, provide the complete root-cause list and a checklist of changed files, removed modules, configuration invariants, and checks completed.
 - Never claim a build or runtime check passed unless its actual result was inspected.
 - Do not push until the pre-push checklist and root causes have been shown to the user.

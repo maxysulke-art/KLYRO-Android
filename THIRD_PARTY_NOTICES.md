@@ -1,15 +1,18 @@
 # Third-party notices
 
-KLYRO includes the Android engine source from Kaos599/Maglev:
-https://github.com/Kaos599/Maglev
+KLYRO bundles the following third-party downloader components:
 
-The source is pinned as the Git submodule at third_party/Maglev, commit
-e38ed92af79e9945a3eaecb63f4dc4d764926000.
+- youtubedl-android 0.18.1, wrapping yt-dlp and its Android Python/QuickJS runtime:
+  https://github.com/yausername/youtubedl-android
+- FFmpeg runtime distributed by youtubedl-android 0.18.1:
+  https://github.com/yausername/youtubedl-android
 
-Maglev is licensed under GPL-3.0-only. Its original source and license are retained
-in the submodule. The native libmaglev_core.so files are built and published by
-Maglev's own CI and downloaded unchanged by the KLYRO build workflow.
+The published youtubedl-android artifacts declare GPL-3.0. Review and satisfy the
+applicable GPL-3.0 source, notice, and redistribution obligations before public
+distribution. The upstream project license and artifact notices are authoritative.
 
-KLYRO excludes Maglev's Expo adapter classes and calls the original Kotlin engine
-and video-job workflow through MaglevEngineBridge. EngineHost.kt, NativeCore.kt,
-and the original video downloader implementation are not rewritten.
+- libwebp 1.6.0, rebuilt for 16 KB Android page sizes and embedded in the FFmpeg runtime archive:
+  https://github.com/webmproject/libwebp (BSD 3-Clause; retain the upstream license and notices).
+
+- Android NDK 28.2.13676358 libc++ shared runtime, copied into the FFmpeg runtime archive to satisfy the bundled librubberband dependency:
+  https://llvm.org/LICENSE.txt (Apache-2.0 with LLVM exceptions).

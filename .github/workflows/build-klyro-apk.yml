@@ -1,0 +1,169 @@
+name: Build KLYRO APK
+
+on:
+  push:
+    branches: [integration/maglev-native-engine]
+  pull_request:
+    branches: [integration/maglev-native-engine]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout KLYRO
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK, NDK and CMake
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.0 build-tools;36.0.0 ndk;28.2.13676358 cmake;3.22.1"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Create CI debug signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -noprompt \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
+
+      - name: Test and build KLYRO APK
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug --stacktrace
+
+      - name: Verify yt-dlp, FFmpeg and 16 KB native runtimes
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="$(find app/build/outputs/apk/debug -type f -name "*.apk" | head -n 1)"
+          test -n "$APK_PATH"
+          echo "Found APK: $APK_PATH"
+          python3 - "$APK_PATH" <<'PY'
+          import io
+          import pathlib
+          import stat
+          import struct
+          import sys
+          import zipfile
+
+          apk_path = pathlib.Path(sys.argv[1])
+          abis = ("arm64-v8a", "armeabi-v7a", "x86_64")
+          required_native = (
+              "libpython.so", "libpython.zip.so", "libqjs.so",
+              "libffmpeg.so", "libffmpeg.zip.so", "libffprobe.so",
+          )
+          required_webp = (
+              "usr/lib/libsharpyuv.so", "usr/lib/libwebp.so",
+              "usr/lib/libwebpdecoder.so", "usr/lib/libwebpdemux.so",
+              "usr/lib/libwebpmux.so", "usr/lib/libc++_shared.so",
+          )
+
+          def load_alignments(data, label):
+              if len(data) < 64 or data[:4] != b"\x7fELF":
+                  raise SystemExit(f"{label} is not a valid ELF file")
+              elf_class, encoding = data[4], data[5]
+              endian = "<" if encoding == 1 else ">" if encoding == 2 else None
+              if endian is None:
+                  raise SystemExit(f"{label} has an invalid ELF byte order")
+              if elf_class == 2:
+                  phoff = struct.unpack_from(endian + "Q", data, 32)[0]
+                  phentsize = struct.unpack_from(endian + "H", data, 54)[0]
+                  phnum = struct.unpack_from(endian + "H", data, 56)[0]
+                  align_offset, align_format = 48, "Q"
+              elif elf_class == 1:
+                  phoff = struct.unpack_from(endian + "I", data, 28)[0]
+                  phentsize = struct.unpack_from(endian + "H", data, 42)[0]
+                  phnum = struct.unpack_from(endian + "H", data, 44)[0]
+                  align_offset, align_format = 28, "I"
+              else:
+                  raise SystemExit(f"{label} has an unsupported ELF class")
+              values = []
+              for index in range(phnum):
+                  offset = phoff + index * phentsize
+                  if offset + phentsize > len(data):
+                      raise SystemExit(f"{label} has a truncated program header")
+                  p_type = struct.unpack_from(endian + "I", data, offset)[0]
+                  if p_type == 1:
+                      values.append(struct.unpack_from(endian + align_format, data, offset + align_offset)[0])
+              if not values:
+                  raise SystemExit(f"{label} has no PT_LOAD segments")
+              return values
+
+          with zipfile.ZipFile(apk_path) as apk:
+              apk_names = set(apk.namelist())
+              for abi in abis:
+                  for library in required_native:
+                      path = f"lib/{abi}/{library}"
+                      if path not in apk_names:
+                          raise SystemExit(f"MISSING {path} in APK")
+                  ffmpeg_path = f"lib/{abi}/libffmpeg.zip.so"
+                  payload = apk.read(ffmpeg_path)
+                  generated = pathlib.Path(
+                      f"app/build/generated/ffmpeg16k/{abi}/libffmpeg.zip.so"
+                  ).read_bytes()
+                  if payload != generated:
+                      raise SystemExit(f"APK contains the unpatched FFmpeg archive for {abi}")
+                  with zipfile.ZipFile(io.BytesIO(payload)) as ffmpeg:
+                      names = set(ffmpeg.namelist())
+                      for library in required_webp:
+                          if library not in names:
+                              raise SystemExit(f"MISSING {library} inside FFmpeg runtime for {abi}")
+                      for item in ffmpeg.infolist():
+                          if not item.filename.startswith("usr/lib/") or not item.filename.endswith(".so"):
+                              continue
+                          mode = item.external_attr >> 16
+                          if stat.S_ISLNK(mode):
+                              continue
+                          for align in load_alignments(ffmpeg.read(item), f"{abi}:{item.filename}"):
+                              if align < 16384:
+                                  raise SystemExit(
+                                      f"16 KB ELF alignment failed: {abi}:{item.filename} has {align}-byte PT_LOAD alignment"
+                                  )
+
+                  python_path = f"lib/{abi}/libpython.zip.so"
+                  with zipfile.ZipFile(io.BytesIO(apk.read(python_path))) as python_runtime:
+                      for item in python_runtime.infolist():
+                          mode = item.external_attr >> 16
+                          if stat.S_ISLNK(mode):
+                              continue
+                          data = python_runtime.read(item)
+                          if not data.startswith(b"\x7fELF"):
+                              continue
+                          for align in load_alignments(data, f"{abi}:{item.filename}"):
+                              if align < 16384:
+                                  raise SystemExit(
+                                      f"16 KB Python ELF alignment failed: {abi}:{item.filename} has {align}-byte PT_LOAD alignment"
+                                  )
+
+              for abi in ("arm64-v8a", "x86_64"):
+                  prefix = f"lib/{abi}/"
+                  for path in sorted(name for name in apk_names if name.startswith(prefix) and name.endswith(".so") and not name.endswith(".zip.so")):
+                      for align in load_alignments(apk.read(path), path):
+                          if align < 16384:
+                              raise SystemExit(f"16 KB ELF alignment failed: {path} has {align}-byte PT_LOAD alignment")
+
+          print("All yt-dlp and FFmpeg runtimes verified for all ABIs; every packaged 64-bit ELF and nested Python/FFmpeg ELF is 16 KB aligned.")
+          PY
+
+      - name: Upload KLYRO debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: klyro-ytdlp-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

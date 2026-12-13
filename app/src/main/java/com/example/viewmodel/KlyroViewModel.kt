@@ -1,36 +1,39 @@
 package com.example.viewmodel
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
-import com.maglev.engine.MaglevEngineBridge
+import com.example.downloader.YoutubeDlEngine
 import com.example.model.AspectRatioOption
 import com.example.model.ExportStage
 import com.example.model.ExportState
 import com.example.model.LocalEditorState
-import com.example.model.MaglevDownloaderState
+import com.example.model.DownloaderState
 import com.example.model.Mp4ImporterState
 import com.example.model.RecentProject
 import com.example.model.SampleKlyroCatalog
 import com.example.model.TaskProgressStatus
-import com.example.model.VideoQuality
+import com.example.model.DownloadFormat
 import com.example.model.YouTubePlannerState
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
  * Central state holder for the KLYRO UI prototype.
  *
- * Native Android integration hooks (Media3 Transformer, MediaStore Movies/KLYRO export,
- * OkHttp streaming importer, and Maglev download engine) are intentionally isolated behind
- * simulation coroutines and clearly marked for future replacement.
+ * YouTube extraction and downloads use youtubedl-android; the remaining prototype workflows
+ * retain their existing simulation behavior.
  */
-class KlyroViewModel : ViewModel() {
+class KlyroViewModel(application: Application) : AndroidViewModel(application) {
 
   private val _recentProjects = MutableStateFlow(SampleKlyroCatalog.recentProjects)
   val recentProjects: StateFlow<List<RecentProject>> = _recentProjects.asStateFlow()
@@ -38,8 +41,8 @@ class KlyroViewModel : ViewModel() {
   private val _plannerState = MutableStateFlow(YouTubePlannerState())
   val plannerState: StateFlow<YouTubePlannerState> = _plannerState.asStateFlow()
 
-  private val _maglevState = MutableStateFlow(MaglevDownloaderState())
-  val maglevState: StateFlow<MaglevDownloaderState> = _maglevState.asStateFlow()
+  private val _downloaderState = MutableStateFlow(DownloaderState())
+  val downloaderState: StateFlow<DownloaderState> = _downloaderState.asStateFlow()
 
   private val _mp4State = MutableStateFlow(Mp4ImporterState())
   val mp4State: StateFlow<Mp4ImporterState> = _mp4State.asStateFlow()
@@ -50,7 +53,7 @@ class KlyroViewModel : ViewModel() {
   private val _exportState = MutableStateFlow(ExportState())
   val exportState: StateFlow<ExportState> = _exportState.asStateFlow()
 
-  private var maglevJob: Job? = null
+  private var downloaderJob: Job? = null
   private var mp4Job: Job? = null
   private var playbackJob: Job? = null
   private var exportJob: Job? = null
@@ -104,7 +107,11 @@ class KlyroViewModel : ViewModel() {
       return
     }
 
-    val videoId = extractYouTubeId(trimmedUrl) ?: "klyroClip01"
+    val videoId = extractYouTubeId(trimmedUrl)
+    if (!isValidYouTubeUrl(trimmedUrl) || videoId == null) {
+      _plannerState.update { it.copy(errorMessage = "Enter a valid YouTube video or Shorts URL.") }
+      return
+    }
     val clipLink = "https://youtu.be/$videoId?t=$startSec&end=$endSec"
     _plannerState.update {
       it.copy(
@@ -114,14 +121,27 @@ class KlyroViewModel : ViewModel() {
     }
   }
 
-  fun sendClipToMaglev() {
-    val link = _plannerState.value.generatedClipLink ?: _plannerState.value.urlInput
-    _maglevState.update {
+  fun sendClipToDownloader() {
+    if (_downloaderState.value.status == TaskProgressStatus.RUNNING) return
+    downloaderJob?.cancel()
+    val planner = _plannerState.value
+    _downloaderState.update {
       it.copy(
-        urlInput = link,
+        urlInput = planner.urlInput,
+        startTimestamp = planner.startTimestamp,
+        endTimestamp = planner.endTimestamp,
+        title = "",
+        durationSeconds = 0,
+        durationLabel = "",
+        formats = emptyList(),
+        selectedFormat = null,
+        isLoadingInfo = false,
         status = TaskProgressStatus.IDLE,
         progress = 0f,
-        statusMessage = "Clip link loaded from YouTube Planner",
+        downloadedUri = null,
+        downloadedFileName = null,
+        errorMessage = null,
+        statusMessage = "Clip range loaded from YouTube Planner. Fetch formats to continue.",
       )
     }
   }
@@ -129,140 +149,301 @@ class KlyroViewModel : ViewModel() {
   private fun extractYouTubeId(url: String): String? {
     val vParam = Regex("[?&]v=([A-Za-z0-9_-]{6,})").find(url)?.groupValues?.getOrNull(1)
     if (vParam != null) return vParam
-    return Regex("youtu\\.be/([A-Za-z0-9_-]{6,})").find(url)?.groupValues?.getOrNull(1)
+    return Regex("(?:youtu\\.be/|youtube\\.com/(?:shorts|live|embed)/)([A-Za-z0-9_-]{6,})")
+      .find(url)?.groupValues?.getOrNull(1)
   }
 
-  // --- Maglev Downloader ---
+  // --- YouTube Downloader ---
 
-  fun updateMaglevUrl(url: String) {
-    _maglevState.update { it.copy(urlInput = url) }
+  fun updateDownloaderUrl(url: String) {
+    if (_downloaderState.value.status == TaskProgressStatus.RUNNING) return
+    downloaderJob?.cancel()
+    _downloaderState.update {
+      it.copy(
+        urlInput = url,
+        formats = emptyList(),
+        selectedFormat = null,
+        title = "",
+        durationSeconds = 0,
+        durationLabel = "",
+        isLoadingInfo = false,
+        status = TaskProgressStatus.IDLE,
+        progress = 0f,
+        downloadedUri = null,
+        downloadedFileName = null,
+        errorMessage = null,
+        statusMessage = "Paste a YouTube link to get available formats.",
+      )
+    }
   }
 
-  fun selectMaglevQuality(quality: VideoQuality) {
-    _maglevState.update { it.copy(selectedQuality = quality) }
+  fun updateDownloaderStart(timestamp: String) {
+    if (_downloaderState.value.status == TaskProgressStatus.RUNNING) return
+    _downloaderState.update { it.copy(startTimestamp = timestamp, errorMessage = null) }
   }
 
-  private var maglevActiveJobId: String? = null
-  private var maglevActiveUrl: String? = null
+  fun updateDownloaderEnd(timestamp: String) {
+    if (_downloaderState.value.status == TaskProgressStatus.RUNNING) return
+    _downloaderState.update { it.copy(endTimestamp = timestamp, errorMessage = null) }
+  }
 
-  fun startMaglevDownload() {
-    val current = _maglevState.value
-    val url = current.urlInput.trim()
-    if (url.isBlank()) return
+  fun selectDownloaderFormat(format: DownloadFormat) {
+    if (_downloaderState.value.status == TaskProgressStatus.RUNNING) return
+    _downloaderState.update { it.copy(selectedFormat = format) }
+  }
 
-    maglevJob?.cancel()
-    maglevActiveUrl = url
-    maglevActiveJobId = null
-    maglevJob = viewModelScope.launch {
-      _maglevState.update {
+  private fun isValidYouTubeUrl(raw: String): Boolean {
+    val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return false
+    if (uri.scheme !in setOf("http", "https")) return false
+    val host = uri.host?.lowercase() ?: return false
+    val isYouTubeHost = host == "youtu.be" || host == "youtube.com" ||
+      host.endsWith(".youtube.com")
+    return isYouTubeHost && extractYouTubeId(raw) != null
+  }
+
+  fun fetchDownloaderInfo() {
+    val url = _downloaderState.value.urlInput.trim()
+    if (!isValidYouTubeUrl(url)) {
+      _downloaderState.update { it.copy(errorMessage = "Enter a valid YouTube video or Shorts URL.") }
+      return
+    }
+    if (_downloaderState.value.status == TaskProgressStatus.RUNNING) return
+    downloaderJob?.cancel()
+    downloaderJob = viewModelScope.launch {
+      _downloaderState.update {
         it.copy(
-          status = TaskProgressStatus.RUNNING,
+          isLoadingInfo = true,
+          status = TaskProgressStatus.IDLE,
           progress = 0f,
-          speedLabel = "0.0 MB/s",
-          etaLabel = "--",
-          downloadedLabel = "0 B",
-          statusMessage = "Starting the Maglev downloader…",
+          title = "",
+          durationSeconds = 0,
+          durationLabel = "",
+          downloadedUri = null,
+          downloadedFileName = null,
+          statusMessage = "Extracting available formats…",
+          errorMessage = null,
+          formats = emptyList(),
+          selectedFormat = null,
         )
       }
-
       try {
-        val quality = when (current.selectedQuality) {
-          VideoQuality.UHD_4K -> "2160p"
-          VideoQuality.FHD_1080 -> "1080p"
-          VideoQuality.HD_720 -> "720p"
-          VideoQuality.AUDIO_M4A -> "audio"
-        }
-        val started = MaglevEngineBridge.start(url, quality)
-        val startError = started.error
-        if (startError != null) {
-          _maglevState.update { it.copy(status = TaskProgressStatus.FAILED, statusMessage = startError) }
-          return@launch
-        }
-        maglevActiveJobId = started.jobId
-
-        while (true) {
-          val snapshot = MaglevEngineBridge.poll(url, maglevActiveJobId)
-          val totalBytes = snapshot.totalBytes
-          val amount = if (totalBytes != null) {
-            "${formatMaglevBytes(snapshot.downloadedBytes)} / ${formatMaglevBytes(totalBytes)}"
-          } else {
-            formatMaglevBytes(snapshot.downloadedBytes)
-          }
-          _maglevState.update {
+        val info = YoutubeDlEngine.getInfo(getApplication<Application>(), url)
+        val formats = YoutubeDlEngine.formatsFor(info)
+        if (formats.isEmpty()) {
+          _downloaderState.update {
             it.copy(
-              status = when {
-                snapshot.finished -> TaskProgressStatus.COMPLETED
-                snapshot.failed -> TaskProgressStatus.FAILED
-                else -> TaskProgressStatus.RUNNING
-              },
-              progress = snapshot.progress,
-              speedLabel = "%.2f MB/s".format(snapshot.speedBytesPerSecond / 1_048_576f),
-              etaLabel = formatMaglevEta(snapshot.etaSeconds, snapshot.finished),
-              downloadedLabel = amount,
-              statusMessage = snapshot.message,
+              isLoadingInfo = false,
+              errorMessage = "No downloadable formats were returned for this video.",
+              statusMessage = "No formats found.",
             )
           }
-          if (snapshot.finished || snapshot.failed) break
-          delay(900L)
+          return@launch
+        }
+        val duration = info.duration.coerceAtLeast(0)
+        _downloaderState.update {
+          it.copy(
+            isLoadingInfo = false,
+            title = info.title ?: info.fulltitle ?: "YouTube video",
+            durationSeconds = duration,
+            durationLabel = if (duration > 0) formatVideoDuration(duration) else "Duration unavailable",
+            formats = formats,
+            selectedFormat = formats.firstOrNull { !it.isAudioOnly } ?: formats.first(),
+            statusMessage = "${formats.size} real formats extracted.",
+          )
         }
       } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
-      } catch (t: Throwable) {
-        _maglevState.update {
-          it.copy(status = TaskProgressStatus.FAILED, statusMessage = t.message ?: "Maglev download failed.")
+      } catch (error: Exception) {
+        _downloaderState.update {
+          it.copy(
+            isLoadingInfo = false,
+            errorMessage = error.message?.takeIf(String::isNotBlank) ?: "Could not extract video formats.",
+            statusMessage = "Format extraction failed.",
+          )
         }
       }
     }
   }
 
-  fun cancelMaglevDownload() {
-    val url = maglevActiveUrl ?: _maglevState.value.urlInput
-    val id = maglevActiveJobId
-    maglevJob?.cancel()
-    viewModelScope.launch { MaglevEngineBridge.cancel(url, id) }
-    _maglevState.update {
+  private var activeDownloaderProcessId: String? = null
+
+  fun startDownloaderDownload() {
+    val current = _downloaderState.value
+    val url = current.urlInput.trim()
+    val format = current.selectedFormat
+    if (_downloaderState.value.status == TaskProgressStatus.RUNNING) return
+    if (!isValidYouTubeUrl(url)) {
+      _downloaderState.update { it.copy(errorMessage = "Enter a valid YouTube video or Shorts URL.") }
+      return
+    }
+    if (current.isLoadingInfo || format == null) {
+      _downloaderState.update { it.copy(errorMessage = "Fetch formats and select a quality first.") }
+      return
+    }
+
+    val startRaw = current.startTimestamp.trim()
+    val endRaw = current.endTimestamp.trim()
+    if (startRaw.isBlank() != endRaw.isBlank()) {
+      _downloaderState.update { it.copy(errorMessage = "Enter both start and end times, or leave both blank for the full video.") }
+      return
+    }
+    var start = ""
+    var end = ""
+    if (startRaw.isNotBlank()) {
+      val startSeconds = SampleKlyroCatalog.parseTimestampToSeconds(startRaw)
+      val endSeconds = SampleKlyroCatalog.parseTimestampToSeconds(endRaw)
+      if (startSeconds == null || endSeconds == null || endSeconds <= startSeconds) {
+        _downloaderState.update { it.copy(errorMessage = "Use valid MM:SS or HH:MM:SS times. End must be after start.") }
+        return
+      }
+      if (current.durationSeconds > 0 && endSeconds > current.durationSeconds) {
+        _downloaderState.update { it.copy(errorMessage = "The end time exceeds the video duration.") }
+        return
+      }
+      start = formatYtDlpTimestamp(startSeconds)
+      end = formatYtDlpTimestamp(endSeconds)
+    }
+
+    downloaderJob?.cancel()
+    val processId = UUID.randomUUID().toString()
+    activeDownloaderProcessId = processId
+    downloaderJob = viewModelScope.launch {
+      _downloaderState.update {
+        it.copy(
+          status = TaskProgressStatus.RUNNING,
+          progress = 0f,
+          speedLabel = "—",
+          etaLabel = "--",
+          downloadedLabel = "Starting…",
+          downloadedUri = null,
+          downloadedFileName = null,
+          errorMessage = null,
+          statusMessage = "Starting yt-dlp…",
+        )
+      }
+      try {
+        val result = YoutubeDlEngine.download(
+          context = getApplication<Application>(),
+          url = url,
+          format = format,
+          startTimestamp = start,
+          endTimestamp = end,
+          processId = processId,
+        ) { progress, eta, line ->
+          val speed = Regex("""at\s+([0-9.]+\s*[KMG]i?B/s)""").find(line)?.groupValues?.getOrNull(1)
+          _downloaderState.update {
+            it.copy(
+              progress = (progress / 100f).coerceIn(0f, 1f),
+              speedLabel = speed ?: it.speedLabel,
+              etaLabel = formatDownloaderEta(eta),
+              downloadedLabel = line.takeIf(String::isNotBlank)?.take(56) ?: it.downloadedLabel,
+              statusMessage = "Downloading with yt-dlp and FFmpeg…",
+            )
+          }
+        }
+        activeDownloaderProcessId = null
+        _downloaderState.update {
+          it.copy(
+            status = TaskProgressStatus.COMPLETED,
+            progress = 1f,
+            speedLabel = "Complete",
+            etaLabel = "Done",
+            downloadedLabel = result.fileName,
+            downloadedUri = result.uri.toString(),
+            downloadedFileName = result.fileName,
+            statusMessage = "Saved to your KLYRO media folder.",
+          )
+        }
+      } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+      } catch (cancelled: com.yausername.youtubedl_android.YoutubeDL.CanceledException) {
+        activeDownloaderProcessId = null
+        _downloaderState.update {
+          it.copy(
+            status = TaskProgressStatus.CANCELLED,
+            speedLabel = "—",
+            etaLabel = "--",
+            statusMessage = "Download cancelled.",
+          )
+        }
+      } catch (error: Exception) {
+        activeDownloaderProcessId = null
+        _downloaderState.update {
+          it.copy(
+            status = TaskProgressStatus.FAILED,
+            errorMessage = error.message?.takeIf(String::isNotBlank) ?: "Download failed.",
+            statusMessage = "Download failed.",
+          )
+        }
+      }
+    }
+  }
+
+  fun cancelDownloaderDownload() {
+    val processId = activeDownloaderProcessId
+    if (processId != null) {
+      viewModelScope.launch(Dispatchers.IO) { YoutubeDlEngine.cancel(processId) }
+    }
+    downloaderJob?.cancel()
+    activeDownloaderProcessId = null
+    _downloaderState.update {
       it.copy(
         status = TaskProgressStatus.CANCELLED,
-        speedLabel = "0.0 MB/s",
+        speedLabel = "—",
         etaLabel = "--",
         statusMessage = "Download cancelled.",
       )
     }
   }
 
-  fun loadMaglevResultIntoEditor() {
-    val url = maglevActiveUrl ?: _maglevState.value.urlInput
-    viewModelScope.launch {
-      val file = MaglevEngineBridge.completedFile(url)
-      if (file == null) {
-        _maglevState.update { it.copy(statusMessage = "The downloaded file could not be opened.") }
-        return@launch
-      }
-      _editorState.update {
-        LocalEditorState(
-          clipTitle = file.name,
-          sourceDescription = "Downloaded by Maglev • ${_maglevState.value.selectedQuality.spec}",
-          pickedVideoUri = file.uri,
-          previewRes = R.drawable.img_preview_studio_desk_1797077794683,
-        )
-      }
+  fun loadDownloaderResultIntoEditor() {
+    val state = _downloaderState.value
+    val uri = state.downloadedUri
+    if (state.selectedFormat?.isAudioOnly == true) {
+      _downloaderState.update { it.copy(errorMessage = "Audio-only downloads cannot be opened in the video editor.") }
+      return
+    }
+    if (uri.isNullOrBlank()) {
+      _downloaderState.update { it.copy(errorMessage = "The downloaded file could not be opened.") }
+      return
+    }
+    val start = SampleKlyroCatalog.parseTimestampToSeconds(state.startTimestamp)
+    val end = SampleKlyroCatalog.parseTimestampToSeconds(state.endTimestamp)
+    val duration = (if (start != null && end != null && end > start) {
+      end - start
+    } else {
+      state.durationSeconds
+    }).takeIf { it > 0 } ?: 60
+    _editorState.update {
+      LocalEditorState(
+        clipTitle = state.downloadedFileName ?: "KLYRO_Download.mp4",
+        sourceDescription = "Downloaded from YouTube • ${state.selectedFormat?.label ?: "Media"}",
+        pickedVideoUri = uri,
+        previewRes = R.drawable.img_preview_studio_desk_1797077794683,
+        totalDurationSeconds = duration,
+        trimStartSeconds = 0f,
+        trimEndSeconds = duration.toFloat(),
+        playheadSeconds = 0f,
+      )
     }
   }
 
-  private fun formatMaglevBytes(bytes: Long): String {
-    if (bytes < 1024L) return "$bytes B"
-    val units = arrayOf("KB", "MB", "GB", "TB")
-    var value = bytes.toDouble()
-    var unit = -1
-    do {
-      value /= 1024.0
-      unit++
-    } while (value >= 1024.0 && unit < units.lastIndex)
-    return "%.1f %s".format(value, units[unit])
+  private fun formatYtDlpTimestamp(seconds: Int): String {
+    val hours = seconds / 3600
+    val minutes = (seconds % 3600) / 60
+    val remainder = seconds % 60
+    return "%02d:%02d:%02d".format(hours, minutes, remainder)
   }
 
-  private fun formatMaglevEta(seconds: Long, finished: Boolean): String {
-    if (finished) return "Done"
+  private fun formatVideoDuration(seconds: Int): String {
+    val hours = seconds / 3600
+    val minutes = (seconds % 3600) / 60
+    val remainder = seconds % 60
+    return if (hours > 0) "%02d:%02d:%02d".format(hours, minutes, remainder)
+    else "%02d:%02d".format(minutes, remainder)
+  }
+
+  private fun formatDownloaderEta(seconds: Long): String {
     if (seconds < 0L) return "--"
     val safe = seconds.coerceAtMost(99L * 3600L + 59L * 60L + 59L)
     return if (safe >= 3600L) "%d:%02d:%02d".format(safe / 3600L, (safe % 3600L) / 60L, safe % 60L)

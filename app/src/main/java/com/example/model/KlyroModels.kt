@@ -3,17 +3,15 @@ package com.example.model
 import androidx.annotation.DrawableRes
 import com.example.R
 
-enum class VideoQuality(
+data class DownloadFormat(
+  val id: String,
+  val selector: String,
   val label: String,
   val spec: String,
   val estimatedSize: String,
   val bitrateLabel: String,
-) {
-  UHD_4K("2160p 4K", "HEVC • 60 fps", "~412 MB", "28 Mbps"),
-  FHD_1080("1080p FHD", "H.264 • 60 fps", "~148 MB", "12 Mbps"),
-  HD_720("720p HD", "H.264 • 30 fps", "~68 MB", "6 Mbps"),
-  AUDIO_M4A("Audio Only", "AAC • 320 kbps", "~9.4 MB", "320 kbps"),
-}
+  val isAudioOnly: Boolean,
+)
 
 enum class AspectRatioOption(val label: String, val ratio: Float?, val badge: String) {
   ORIGINAL("Original", null, "SRC"),
@@ -53,15 +51,25 @@ data class YouTubePlannerState(
   val errorMessage: String? = null,
 )
 
-data class MaglevDownloaderState(
-  val urlInput: String = "https://youtu.be/klyro_demo_reel?t=18",
-  val selectedQuality: VideoQuality = VideoQuality.FHD_1080,
+data class DownloaderState(
+  val urlInput: String = "",
+  val title: String = "",
+  val durationSeconds: Int = 0,
+  val durationLabel: String = "",
+  val formats: List<DownloadFormat> = emptyList(),
+  val selectedFormat: DownloadFormat? = null,
+  val isLoadingInfo: Boolean = false,
+  val startTimestamp: String = "",
+  val endTimestamp: String = "",
+  val errorMessage: String? = null,
+  val downloadedUri: String? = null,
+  val downloadedFileName: String? = null,
   val status: TaskProgressStatus = TaskProgressStatus.IDLE,
   val progress: Float = 0f,
-  val speedLabel: String = "0.0 MB/s",
+  val speedLabel: String = "—",
   val etaLabel: String = "--",
   val downloadedLabel: String = "0 MB",
-  val statusMessage: String = "Ready to download with Maglev",
+  val statusMessage: String = "Paste a YouTube link to get available formats.",
 )
 
 data class Mp4ImporterState(
@@ -139,7 +147,7 @@ object SampleKlyroCatalog {
       RecentProject(
         id = "proj_studio",
         title = "Cinema Rig B-Roll",
-        sourceLabel = "Maglev Clip",
+        sourceLabel = "YouTube Download",
         durationSeconds = 18,
         resolution = "1080×1080",
         aspectRatio = AspectRatioOption.SQUARE_1_1,
@@ -157,17 +165,21 @@ object SampleKlyroCatalog {
   }
 
   fun parseTimestampToSeconds(raw: String): Int? {
-    val parts = raw.trim().split(":").mapNotNull { it.toIntOrNull() }
-    return when (parts.size) {
-      1 -> parts[0].takeIf { it >= 0 }
-      2 -> if (parts[0] >= 0 && parts[1] in 0..59) parts[0] * 60 + parts[1] else null
-      3 ->
-        if (parts[0] >= 0 && parts[1] in 0..59 && parts[2] in 0..59) {
-          parts[0] * 3600 + parts[1] * 60 + parts[2]
-        } else {
-          null
-        }
-      else -> null
-    }
+    val tokens = raw.trim().split(":")
+    if (tokens.isEmpty() || tokens.any { it.isBlank() || it.toLongOrNull() == null }) return null
+    val parts = tokens.map { it.toLong() }
+    val total = runCatching {
+      when (parts.size) {
+        1 -> parts[0].takeIf { it >= 0L }
+        2 -> if (parts[0] >= 0L && parts[1] in 0L..59L) {
+          Math.addExact(Math.multiplyExact(parts[0], 60L), parts[1])
+        } else null
+        3 -> if (parts[0] >= 0L && parts[1] in 0L..59L && parts[2] in 0L..59L) {
+          Math.addExact(Math.addExact(Math.multiplyExact(parts[0], 3600L), Math.multiplyExact(parts[1], 60L)), parts[2])
+        } else null
+        else -> null
+      }
+    }.getOrNull() ?: return null
+    return total.takeIf { it in 0L..Int.MAX_VALUE.toLong() }?.toInt()
   }
 }

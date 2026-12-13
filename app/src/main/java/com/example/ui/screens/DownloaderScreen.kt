@@ -51,9 +51,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.model.MaglevDownloaderState
+import com.example.model.DownloaderState
 import com.example.model.TaskProgressStatus
-import com.example.model.VideoQuality
+import com.example.model.DownloadFormat
 import com.example.ui.components.KlyroPrimaryButton
 import com.example.ui.components.KlyroSecondaryButton
 import com.example.ui.components.KlyroStudioCard
@@ -74,24 +74,27 @@ import com.example.ui.theme.KlyroTextSecondary
 import com.example.ui.theme.KlyroVoid
 
 @Composable
-fun MaglevDownloaderScreen(
-  state: MaglevDownloaderState,
+fun DownloaderScreen(
+  state: DownloaderState,
   onBack: () -> Unit,
   onUrlChange: (String) -> Unit,
-  onSelectQuality: (VideoQuality) -> Unit,
+  onSelectFormat: (DownloadFormat) -> Unit,
+  onLoadInfo: () -> Unit,
+  onStartChange: (String) -> Unit,
+  onEndChange: (String) -> Unit,
   onStartDownload: () -> Unit,
   onCancelDownload: () -> Unit,
   onOpenInEditor: () -> Unit,
 ) {
-  val animatedProgress by animateFloatAsState(targetValue = state.progress, label = "maglev_prog")
+  val animatedProgress by animateFloatAsState(targetValue = state.progress, label = "downloader_prog")
 
   Scaffold(
     containerColor = KlyroVoid,
     contentWindowInsets = WindowInsets(0, 0, 0, 0),
     topBar = {
       KlyroTopBar(
-        title = "Maglev Downloader",
-        subtitle = "NATIVE VIDEO DOWNLOAD",
+        title = "YouTube Downloader",
+        subtitle = "YT-DLP + FFMPEG",
         onBack = onBack,
       )
     },
@@ -142,7 +145,7 @@ fun MaglevDownloaderScreen(
             }
 
             Surface(
-              onClick = { onUrlChange("https://youtu.be/klyro_demo_reel?t=18&end=54") },
+              onClick = { onUrlChange("https://www.youtube.com/watch?v=aqz-KE-bpKQ") },
               shape = RoundedCornerShape(50),
               color = KlyroSurfaceElevated,
               border = BorderStroke(1.dp, KlyroOutline),
@@ -176,9 +179,32 @@ fun MaglevDownloaderScreen(
                 }
               }
             },
-            modifier = Modifier.testTag("maglev_url_input"),
+            modifier = Modifier.testTag("downloader_url_input"),
           )
         }
+
+        if (state.title.isNotBlank() || state.isLoadingInfo || state.errorMessage != null) {
+          KlyroStudioCard {
+            Text(
+              text = state.title.ifBlank { if (state.isLoadingInfo) "Extracting video information…" else "Video information" },
+              style = MaterialTheme.typography.titleMedium,
+              color = KlyroTextPrimary,
+            )
+            if (state.durationLabel.isNotBlank()) {
+              Text(text = "Duration • ${state.durationLabel}", style = MaterialTheme.typography.bodySmall, color = KlyroTextSecondary)
+            }
+            if (state.errorMessage != null) {
+              Text(text = state.errorMessage, style = MaterialTheme.typography.bodySmall, color = KlyroCoral)
+            }
+          }
+        }
+        KlyroSecondaryButton(
+          text = if (state.isLoadingInfo) "Extracting formats…" else "Get real video formats",
+          icon = Icons.Rounded.HighQuality,
+          onClick = onLoadInfo,
+          enabled = !state.isLoadingInfo && state.status != TaskProgressStatus.RUNNING && state.urlInput.isNotBlank(),
+          modifier = Modifier.fillMaxWidth().testTag("downloader_fetch_formats_button"),
+        )
 
         // Video Quality Selection
         KlyroStudioCard {
@@ -202,7 +228,7 @@ fun MaglevDownloaderScreen(
               )
             }
             Text(
-              text = state.selectedQuality.bitrateLabel,
+              text = state.selectedFormat?.bitrateLabel ?: "—",
               style = MaterialTheme.typography.labelSmall,
               color = KlyroPurpleSoft,
             )
@@ -211,8 +237,15 @@ fun MaglevDownloaderScreen(
           Spacer(modifier = Modifier.height(12.dp))
 
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            VideoQuality.entries.forEach { quality ->
-              val selected = state.selectedQuality == quality
+            if (state.formats.isEmpty()) {
+              Text(
+                text = "Fetch formats to see the qualities actually available for this video.",
+                style = MaterialTheme.typography.bodySmall,
+                color = KlyroTextMuted,
+              )
+            }
+            state.formats.forEach { quality ->
+              val selected = state.selectedFormat == quality
               Surface(
                 shape = RoundedCornerShape(14.dp),
                 color =
@@ -227,9 +260,9 @@ fun MaglevDownloaderScreen(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .clickable(enabled = state.status != TaskProgressStatus.RUNNING) {
-                      onSelectQuality(quality)
+                      onSelectFormat(quality)
                     }
-                    .testTag("maglev_quality_${quality.name}"),
+                    .testTag("downloader_quality_${quality.id}"),
               ) {
                 Row(
                   modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -238,7 +271,7 @@ fun MaglevDownloaderScreen(
                   RadioButton(
                     selected = selected,
                     onClick = {
-                      if (state.status != TaskProgressStatus.RUNNING) onSelectQuality(quality)
+                      if (state.status != TaskProgressStatus.RUNNING) onSelectFormat(quality)
                     },
                     colors =
                       RadioButtonDefaults.colors(
@@ -277,19 +310,35 @@ fun MaglevDownloaderScreen(
             }
           }
 
+          Spacer(modifier = Modifier.height(14.dp))
+          Text(text = "Clip range (optional)", style = MaterialTheme.typography.titleSmall, color = KlyroTextPrimary)
+          Text(text = "Leave both empty to download the full video.", style = MaterialTheme.typography.bodySmall, color = KlyroTextSecondary)
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            KlyroTextField(
+              value = state.startTimestamp, onValueChange = onStartChange,
+              label = "Start time", placeholder = "MM:SS or HH:MM:SS",
+              leadingIcon = Icons.Rounded.ContentCut, isMonospace = true,
+              modifier = Modifier.weight(1f).testTag("downloader_start_input"),
+            )
+            KlyroTextField(
+              value = state.endTimestamp, onValueChange = onEndChange,
+              label = "End time", placeholder = "MM:SS or HH:MM:SS",
+              leadingIcon = Icons.Rounded.ContentCut, isMonospace = true,
+              modifier = Modifier.weight(1f).testTag("downloader_end_input"),
+            )
+          }
           Spacer(modifier = Modifier.height(16.dp))
-
           KlyroPrimaryButton(
             text =
               when (state.status) {
                 TaskProgressStatus.RUNNING -> "Downloading…"
                 TaskProgressStatus.COMPLETED -> "Download Again"
-                else -> "Download (${state.selectedQuality.label})"
+                else -> "Download (${state.selectedFormat?.label ?: "Select format"})"
               },
             icon = Icons.Rounded.Download,
-            enabled = state.urlInput.isNotBlank() && state.status != TaskProgressStatus.RUNNING,
+            enabled = state.urlInput.isNotBlank() && state.selectedFormat != null && state.status != TaskProgressStatus.RUNNING,
             onClick = onStartDownload,
-            modifier = Modifier.testTag("maglev_download_button"),
+            modifier = Modifier.testTag("downloader_download_button"),
           )
         }
 
@@ -393,16 +442,24 @@ fun MaglevDownloaderScreen(
                   icon = Icons.Rounded.Close,
                   isDestructive = true,
                   onClick = onCancelDownload,
-                  modifier = Modifier.fillMaxWidth().testTag("maglev_cancel_button"),
+                  modifier = Modifier.fillMaxWidth().testTag("downloader_cancel_button"),
                 )
               }
               TaskProgressStatus.COMPLETED -> {
-                KlyroSecondaryButton(
-                  text = "Open in Local Video Editor",
-                  icon = Icons.Rounded.ContentCut,
-                  onClick = onOpenInEditor,
-                  modifier = Modifier.fillMaxWidth().testTag("maglev_open_editor_button"),
-                )
+                if (state.selectedFormat?.isAudioOnly == true) {
+                  Text(
+                    text = "Audio saved to Downloads/KLYRO.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = KlyroTextSecondary,
+                  )
+                } else {
+                  KlyroSecondaryButton(
+                    text = "Open in Local Video Editor",
+                    icon = Icons.Rounded.ContentCut,
+                    onClick = onOpenInEditor,
+                    modifier = Modifier.fillMaxWidth().testTag("downloader_open_editor_button"),
+                  )
+                }
               }
               else -> Unit
             }
