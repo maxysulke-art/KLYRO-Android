@@ -19,10 +19,6 @@ abstract class PrepareMaglevSources : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val maglevJavaDirectory: DirectoryProperty
 
-    @get:InputDirectory
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val adapterJavaDirectory: DirectoryProperty
-
     @get:Input
     abstract val excludedMaglevFiles: ListProperty<String>
 
@@ -43,11 +39,10 @@ abstract class PrepareMaglevSources : DefaultTask() {
         excludedMaglevFiles.get().forEach { relativePath ->
             val excluded = File(output, relativePath)
             if (excluded.exists()) {
-                check(excluded.delete()) { "Could not exclude Expo-only Maglev source: $relativePath" }
+                check(excluded.delete()) {
+                    "Could not exclude Expo-only Maglev source: $relativePath"
+                }
             }
-        }
-        check(adapterJavaDirectory.get().asFile.copyRecursively(output, overwrite = true)) {
-            "Could not copy the KLYRO Maglev adapter sources."
         }
     }
 }
@@ -55,7 +50,6 @@ abstract class PrepareMaglevSources : DefaultTask() {
 val maglevAndroidDir = rootProject.file("third_party/Maglev/modules/maglev-engine/android")
 val prepareMaglevSources = tasks.register<PrepareMaglevSources>("prepareMaglevSources") {
     maglevJavaDirectory.set(maglevAndroidDir.resolve("src/main/java"))
-    adapterJavaDirectory.set(layout.projectDirectory.dir("src/main/java"))
     outputDirectory.set(layout.buildDirectory.dir("generated/maglev/kotlin"))
     excludedMaglevFiles.set(
         listOf(
