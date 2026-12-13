@@ -13,6 +13,9 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.ui.screens.AppearanceScreen
+import com.example.ui.theme.KlyroColorMode
+import com.example.ui.theme.KlyroVisualStyle
 import com.example.ui.screens.ExportScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LocalVideoEditorScreen
@@ -28,6 +31,7 @@ object KlyroRoutes {
   const val MP4_IMPORTER = "mp4_importer"
   const val LOCAL_EDITOR = "local_editor"
   const val EXPORT = "export"
+  const val APPEARANCE = "appearance"
 }
 
 @Composable
@@ -35,6 +39,10 @@ fun KlyroNavGraph(
   modifier: Modifier = Modifier,
   navController: NavHostController = rememberNavController(),
   viewModel: KlyroViewModel = viewModel(),
+  appearanceStyle: KlyroVisualStyle = KlyroVisualStyle.MINIMALISM,
+  appearanceMode: KlyroColorMode = KlyroColorMode.DARK,
+  onAppearanceStyleChange: (KlyroVisualStyle) -> Unit = {},
+  onAppearanceModeChange: (KlyroColorMode) -> Unit = {},
 ) {
   val recentProjects by viewModel.recentProjects.collectAsStateWithLifecycle()
   val plannerState by viewModel.plannerState.collectAsStateWithLifecycle()
@@ -83,6 +91,17 @@ fun KlyroNavGraph(
           viewModel.openProjectInEditor(project)
           navController.navigate(KlyroRoutes.LOCAL_EDITOR)
         },
+        onOpenAppearance = { navController.navigate(KlyroRoutes.APPEARANCE) },
+      )
+    }
+
+    composable(KlyroRoutes.APPEARANCE) {
+      AppearanceScreen(
+        style = appearanceStyle,
+        mode = appearanceMode,
+        onStyleChange = onAppearanceStyleChange,
+        onModeChange = onAppearanceModeChange,
+        onBack = { navController.popBackStack() },
       )
     }
 
