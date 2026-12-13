@@ -181,20 +181,51 @@ object MaglevDownloaderEngine {
                 pageUrl = pageUrl,
                 folder = downloadDir.absolutePath,
             )
-            if (addResult["ok"] != true) {
+            val duplicateId = if (addResult["ok"] != true && addResult["code"] == "DUPLICATE") {
+                addResult["id"] as? String
+            } else {
+                null
+            }
+            if (addResult["ok"] != true && duplicateId.isNullOrBlank()) {
                 val code = addResult["code"] as? String ?: "ADD_FAILED"
                 val msg = addResult["message"] as? String ?: "Could not start Maglev download."
                 emit(MaglevDownloadState.Failed(code, msg))
                 return@flow
             }
 
-            val downloadId = (addResult["id"] as? String)
+            val downloadId = duplicateId
+                ?: (addResult["id"] as? String)
                 ?: (addResult["value"] as? Map<*, *>)?.get("id") as? String
             if (downloadId.isNullOrBlank()) {
                 emit(MaglevDownloadState.Failed("INTERNAL", "Maglev engine did not return a download id."))
                 return@flow
             }
             activeDownloadId = downloadId
+
+            // Reattach to an existing record rather than reporting a false duplicate failure.
+            // Resume only a user-paused record; Maglev's governance rules remain authoritative.
+            if (duplicateId != null) {
+                val snapshot = Json.parseObject(NativeCore.nativeListTorrents())
+                val existing = Json.list(snapshot["downloads"]).firstOrNull { it["id"] == downloadId }
+                if (existing == null) {
+                    emit(MaglevDownloadState.Failed("DUPLICATE_NOT_FOUND", "Maglev reported an existing download, but its queue entry is missing."))
+                    return@flow
+                }
+                val existingState = existing["state"] as? String
+                val actionResult = when {
+                    existingState == "error" -> Json.parseObject(NativeCore.nativeRetryDownload(downloadId))
+                    existingState == "paused" && existing["paused_by"] == "user" ->
+                        Json.parseObject(NativeCore.nativeResumeDownload(downloadId))
+                    else -> null
+                }
+                if (actionResult != null && actionResult["ok"] != true) {
+                    emit(MaglevDownloadState.Failed(
+                        actionResult["code"] as? String ?: "RESUME_FAILED",
+                        actionResult["message"] as? String ?: "Could not resume the existing Maglev download.",
+                    ))
+                    return@flow
+                }
+            }
 
             while (currentCoroutineContext().isActive) {
                 val listRes = Json.parseObject(NativeCore.nativeListTorrents())
@@ -264,15 +295,27 @@ object MaglevDownloaderEngine {
             if (nativeInitialized) return null
             val session = sessionDir(context).apply { mkdirs() }.absolutePath
             val downloads = downloadsDir(context).apply { mkdirs() }.absolutePath
-            runCatching { NativeCore.nativeSetNetworkOff(false) }
+            val networkResult = Json.parseObject(NativeCore.nativeSetNetworkOff(false))
+            if (networkResult["ok"] != true) {
+                return MaglevDownloadState.Failed(
+                    networkResult["code"] as? String ?: "NETWORK_INIT_FAILED",
+                    networkResult["message"] as? String ?: "Maglev could not initialize network access.",
+                )
+            }
             val res = Json.parseObject(NativeCore.nativeInit("", session, downloads))
             if (res["ok"] != true) {
                 val code = res["code"] as? String ?: "INIT_FAILED"
                 val msg = res["message"] as? String ?: "Failed to initialize Maglev core."
                 return MaglevDownloadState.Failed(code, msg)
             }
-            // Clear the Rust startup governance hold so link/stream downloads run immediately.
-            runCatching { NativeCore.nativeSetTransfersAllowed(true, REASON_STARTUP) }
+            // Do not mark the engine ready unless its startup transfer hold was released successfully.
+            val releaseResult = Json.parseObject(NativeCore.nativeSetTransfersAllowed(true, REASON_STARTUP))
+            if (releaseResult["ok"] != true) {
+                return MaglevDownloadState.Failed(
+                    releaseResult["code"] as? String ?: "STARTUP_HOLD_FAILED",
+                    releaseResult["message"] as? String ?: "Maglev could not release its startup download hold.",
+                )
+            }
             nativeInitialized = true
             return null
         }
