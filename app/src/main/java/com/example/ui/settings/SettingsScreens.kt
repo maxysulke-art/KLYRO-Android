@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Movie
@@ -45,6 +46,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.SettingsPreferences
 import com.example.ui.components.KlyroTopBar
+import com.example.ui.components.KlyroBentoCard
+import com.example.ui.components.KlyroOrganicIconBadge
+import com.example.ui.components.KlyroQuickToggleGrid
+import com.example.ui.components.KlyroQuickToggleItem
+import com.example.ui.theme.LocalKlyroThemeSpec
 import java.io.File
 
 enum class SettingsPage(val title: String, val subtitle: String, val route: String) {
@@ -60,28 +66,64 @@ enum class SettingsPage(val title: String, val subtitle: String, val route: Stri
 
 private data class SettingEntry(val page: SettingsPage, val description: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 private val entries = listOf(
-  SettingEntry(SettingsPage.ACCOUNT, "Profile and sync status", Icons.Rounded.AccountCircle),
-  SettingEntry(SettingsPage.APPEARANCE, "10 visual systems and colour modes", Icons.Rounded.Brush),
+  SettingEntry(SettingsPage.APPEARANCE, "Six visual systems and colour modes", Icons.Rounded.Brush),
   SettingEntry(SettingsPage.DOWNLOAD, "Quality, folder and yt-dlp updates", Icons.Rounded.Download),
-  SettingEntry(SettingsPage.PLAYER, "Playback defaults", Icons.Rounded.PlayCircle),
   SettingEntry(SettingsPage.EDITOR, "Canvas and export defaults", Icons.Rounded.Movie),
-  SettingEntry(SettingsPage.GENERAL, "Notifications and clipboard", Icons.Rounded.Notifications),
   SettingEntry(SettingsPage.STORAGE, "Manage saved videos and cache", Icons.Rounded.Storage),
-  SettingEntry(SettingsPage.ABOUT, "App version and engine credits", Icons.Rounded.Info),
+  SettingEntry(SettingsPage.PLAYER, "Playback defaults", Icons.Rounded.PlayCircle),
+  SettingEntry(SettingsPage.ABOUT, "Version and engine credits", Icons.Rounded.Info),
 )
 
 @Composable
-fun SettingsHubScreen(onOpen: (SettingsPage) -> Unit) {
+fun SettingsHubScreen(
+  prefs: SettingsPreferences,
+  setBoolean: (String, Boolean) -> Unit,
+  setString: (String, String) -> Unit,
+  amoled: Boolean,
+  onAmoledChange: (Boolean) -> Unit,
+  onOpen: (SettingsPage) -> Unit,
+) {
   Scaffold(containerColor = MaterialTheme.colorScheme.background,
-    topBar = { KlyroTopBar("Settings", "KLYRO PREFERENCES", trailingBadgeText = "SETTINGS") }) { pad ->
-    LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    topBar = { KlyroTopBar("Settings", "KLYRO PREFERENCES") }) { pad ->
+    LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 116.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       item {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-          Text("Control your studio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-          Text("Configure KLYRO's tools and interface.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text("Quick controls", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+          Text("Your studio defaults, saved on this device.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        KlyroQuickToggleGrid(
+          toggles = listOf(
+            KlyroQuickToggleItem("amoled", "AMOLED Mode", Icons.Rounded.Brush, amoled),
+            KlyroQuickToggleItem("crop", "Auto 9:16 Crop", Icons.Rounded.Movie, prefs.editorAspectRatio == "9:16"),
+            KlyroQuickToggleItem("mute", "Mute Audio Default", Icons.Rounded.PlayCircle, prefs.defaultMute),
+            KlyroQuickToggleItem("clipboard", "Clipboard Auto-Detect", Icons.Rounded.ContentPaste, prefs.clipboardAutoDetect),
+          ),
+          onToggle = { id, value ->
+            when (id) {
+              "amoled" -> onAmoledChange(value)
+              "crop" -> setString("editor_ratio", if (value) "9:16" else "16:9")
+              "mute" -> setBoolean("default_mute", value)
+              "clipboard" -> setBoolean("clipboard", value)
+            }
+          },
+          modifier = Modifier.padding(top = 12.dp),
+        )
+      }
+      item { Text("STUDIO SETTINGS", style = MaterialTheme.typography.labelSmall, color = LocalKlyroThemeSpec.current.accentVariant) }
+      items(entries.chunked(2)) { pair ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          pair.forEach { item ->
+            KlyroBentoCard(
+              modifier = Modifier.weight(1f).clickable { onOpen(item.page) },
+              contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
+            ) {
+              KlyroOrganicIconBadge(item.icon, item.page.title, size = 42.dp)
+              Text(item.page.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+              Text(item.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+          }
         }
       }
-      items(entries) { item -> SettingCard(item.page.title, item.description, item.icon) { onOpen(item.page) } }
     }
   }
 }
@@ -119,7 +161,7 @@ fun SettingsDetailScreen(page: SettingsPage, prefs: SettingsPreferences, setStri
   LaunchedEffect(page) { if (page == SettingsPage.STORAGE) refreshStorage() }
   Scaffold(containerColor = MaterialTheme.colorScheme.background,
     topBar = { KlyroTopBar(page.title, page.subtitle, onBack = onBack, trailingBadgeText = "SETTINGS") }) { pad ->
-    LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 18.dp, top = 18.dp, end = 18.dp, bottom = 116.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       item {
         when (page) {
           SettingsPage.ACCOUNT -> {

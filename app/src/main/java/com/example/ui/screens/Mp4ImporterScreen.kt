@@ -10,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +40,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.model.Mp4ImporterState
 import com.example.model.TaskProgressStatus
+import com.example.ui.components.KlyroActionButton
+import com.example.ui.components.KlyroPillInput
+import androidx.compose.ui.platform.LocalClipboardManager
 import com.example.ui.components.KlyroButton
 import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroTopBar
@@ -55,6 +59,7 @@ fun Mp4ImporterScreen(
   onOpenInEditor: () -> Unit,
 ) {
   val context = LocalContext.current
+  val clipboard = LocalClipboardManager.current
   val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
     if (uri != null) { onUrlChange(uri.toString()); onStartImport() }
   }
@@ -77,7 +82,7 @@ fun Mp4ImporterScreen(
   ) { innerPadding ->
     Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
       Column(Modifier.fillMaxSize().widthIn(max = 600.dp).verticalScroll(rememberScrollState())
-        .navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+        .navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp).padding(bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         KlyroCard {
           Text("Import a video from your device", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
@@ -85,9 +90,18 @@ fun Mp4ImporterScreen(
           Text("Choose a local video. KLYRO reads its real duration, resolution, file size and preview frame.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Spacer(Modifier.height(16.dp))
-          KlyroButton(text = "Choose video", icon = Icons.Rounded.VideoLibrary,
+          KlyroActionButton(text = "Select Video from Device", icon = Icons.Rounded.VideoLibrary,
             onClick = { picker.launch(arrayOf("video/*")) },
             modifier = Modifier.fillMaxWidth().testTag("mp4_import_button"))
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KlyroPillInput(value = state.urlInput, onValueChange = onUrlChange, placeholder = "Direct MP4 URL…",
+              leadingIcon = Icons.Rounded.VideoLibrary, modifier = Modifier.weight(1f))
+            androidx.compose.material3.TextButton(onClick = {
+              clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let(onUrlChange)
+            }) { Text("Paste") }
+          }
+          KlyroActionButton(text = "Fetch MP4", onClick = onStartImport,
+            enabled = state.urlInput.isNotBlank() && state.status != TaskProgressStatus.RUNNING)
         }
         if (state.status == TaskProgressStatus.RUNNING) {
           KlyroCard {

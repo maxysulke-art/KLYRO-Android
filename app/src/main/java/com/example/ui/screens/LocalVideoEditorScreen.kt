@@ -85,10 +85,13 @@ import kotlinx.coroutines.withContext
 import com.example.model.AspectRatioOption
 import com.example.model.LocalEditorState
 import com.example.model.SampleKlyroCatalog
+import com.example.ui.components.KlyroActionButton
+import com.example.ui.components.KlyroBentoCard
+import com.example.ui.components.KlyroOrganicIconBadge
+import com.example.ui.components.KlyroQuickTogglePill
 import com.example.ui.components.KlyroButton
 import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroTopBar
-import com.example.ui.components.PrototypeNoticeBanner
 import com.example.ui.theme.KlyroMonoFontFamily
 
 object EditorExportOptions {
@@ -168,7 +171,7 @@ fun LocalVideoEditorScreen(
             .widthIn(max = 600.dp)
             .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp).padding(bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
       ) {
         // Source & Import Bar
@@ -210,20 +213,20 @@ fun LocalVideoEditorScreen(
 
           Spacer(modifier = Modifier.height(10.dp))
 
-          if (state.pickedVideoUri.isNullOrBlank()) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(text = "SAMPLES:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              SampleClipChip("Shinjuku") { onLoadSampleClip(0) }
-              SampleClipChip("Alpine") { onLoadSampleClip(1) }
-              SampleClipChip("Studio") { onLoadSampleClip(2) }
-            }
-          }
         }
 
+        if (state.pickedVideoUri.isNullOrBlank()) {
+          KlyroBentoCard {
+            KlyroOrganicIconBadge(Icons.Rounded.VideoLibrary, "Select a video", size = 54.dp)
+            Spacer(Modifier.height(12.dp))
+            Text("Start with a video", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text("Choose a clip from your device to open the editing canvas.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(14.dp))
+            KlyroActionButton(text = "Select Video from Device", icon = Icons.Rounded.VideoLibrary, onClick = {
+              videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+            })
+          }
+        } else {
         // Video Preview Viewport with Live Aspect Ratio & Crop Geometry
         KlyroCard(contentPadding = PaddingValues(12.dp)) {
           val viewportRatio = state.aspectRatio.ratio ?: (16f / 9f)
@@ -251,18 +254,6 @@ fun LocalVideoEditorScreen(
                 Image(
                   bitmap = previewFrame!!.asImageBitmap(),
                   contentDescription = "Selected video preview frame",
-                  contentScale = ContentScale.Crop,
-                  modifier = Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = state.cropZoom
-                    scaleY = state.cropZoom
-                    translationX = state.cropOffsetX * (size.width * 0.25f)
-                    translationY = state.cropOffsetY * (size.height * 0.25f)
-                  },
-                )
-              } else if (state.pickedVideoUri.isNullOrBlank()) {
-                Image(
-                  painter = painterResource(id = state.previewRes),
-                  contentDescription = "Sample video preview frame",
                   contentScale = ContentScale.Crop,
                   modifier = Modifier.fillMaxSize().graphicsLayer {
                     scaleX = state.cropZoom
@@ -620,10 +611,22 @@ fun LocalVideoEditorScreen(
           }
         }
 
+          Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) {
+              KlyroQuickTogglePill("9:16 Vertical Crop", Icons.Rounded.Crop, verticalCrop, { verticalCrop = it })
+            }
+            Column(Modifier.weight(1f)) {
+              KlyroQuickTogglePill("Mute Audio", Icons.Rounded.ContentCut, muteAudio, { muteAudio = it })
+            }
+          }
+          KlyroQuickTogglePill("Playback speed", Icons.Rounded.PlayArrow, playbackSpeed != 1f, { playbackSpeed = if (it) 1.25f else 1f })
+        }
+
         // Export CTA
-        KlyroButton(
-          text = "Export Video",
+        KlyroActionButton(
+          text = "Export to Movies/KLYRO",
           icon = Icons.Rounded.FileUpload,
+          enabled = !state.pickedVideoUri.isNullOrBlank(),
           onClick = {
             EditorExportOptions.muteAudio = muteAudio
             EditorExportOptions.playbackSpeed = playbackSpeed
@@ -633,12 +636,6 @@ fun LocalVideoEditorScreen(
           modifier = Modifier.testTag("editor_export_button"),
         )
 
-        if (state.pickedVideoUri.isNullOrBlank()) {
-          PrototypeNoticeBanner(
-            text = "Choose a real video to enable MP4 export.",
-            modifier = Modifier.padding(bottom = 12.dp),
-          )
-        }
       }
     }
   }

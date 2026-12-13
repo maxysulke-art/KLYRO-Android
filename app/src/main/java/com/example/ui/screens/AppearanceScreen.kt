@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -26,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.KlyroTopBar
+import com.example.ui.components.KlyroOrganicIconBadge
 import com.example.ui.theme.KlyroColorMode
 import com.example.ui.theme.KlyroVisualStyle
 import com.example.ui.theme.ThemeDefinitions
@@ -35,7 +38,7 @@ fun AppearanceScreen(style: KlyroVisualStyle, mode: KlyroColorMode, onStyleChang
   onModeChange: (KlyroColorMode) -> Unit, onBack: () -> Unit) {
   Scaffold(containerColor = MaterialTheme.colorScheme.background,
     topBar = { KlyroTopBar(title = "Appearance", subtitle = "MAKE KLYRO YOURS", onBack = onBack, trailingBadgeText = "CUSTOMIZE") }) { insets ->
-    LazyColumn(Modifier.fillMaxSize().padding(insets), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().padding(insets), contentPadding = PaddingValues(start = 18.dp, top = 18.dp, end = 18.dp, bottom = 116.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       item {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(bottom = 8.dp)) {
           Text("Choose your interface", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
@@ -48,7 +51,7 @@ fun AppearanceScreen(style: KlyroVisualStyle, mode: KlyroColorMode, onStyleChang
           KlyroColorMode.entries.forEach { option -> FilterChip(selected = mode == option, onClick = { onModeChange(option) }, label = { Text(option.title) }) }
         }
       }
-      item { Spacer(Modifier.height(4.dp)); Text("VISUAL STYLE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
+      item { Spacer(Modifier.height(4.dp)); Text("VISUAL STYLE · 6 SYSTEMS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
       items(KlyroVisualStyle.entries) { option ->
         val selected = style == option
         val preview = ThemeDefinitions.resolve(option, mode)
@@ -56,6 +59,7 @@ fun AppearanceScreen(style: KlyroVisualStyle, mode: KlyroColorMode, onStyleChang
           color = preview.surface, border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) preview.accent else preview.outline)) {
           Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+              KlyroOrganicIconBadge(Icons.Rounded.Brush, option.title, tint = preview.textPrimary, size = 42.dp)
               Column(Modifier.weight(1f)) {
                 Text(option.title, style = MaterialTheme.typography.titleMedium, color = preview.textPrimary)
                 Text(option.description, style = MaterialTheme.typography.bodySmall, color = preview.textSecondary)

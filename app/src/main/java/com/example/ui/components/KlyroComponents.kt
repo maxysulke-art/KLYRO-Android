@@ -115,7 +115,7 @@ fun KlyroTopBar(
   subtitle: String,
   onBack: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
-  trailingBadgeText: String = "UI PROTOTYPE",
+  trailingBadgeText: String = "",
   onSettings: (() -> Unit)? = null,
 ) {
   Column(
@@ -208,7 +208,7 @@ fun KlyroTopBar(
         ) {
           Icon(imageVector = Icons.Rounded.Tune, contentDescription = "Customize appearance", tint = MaterialTheme.colorScheme.primary)
         }
-      } else {
+      } else if (trailingBadgeText.isNotBlank()) {
         Surface(
           shape = RoundedCornerShape(50),
           color = MaterialTheme.colorScheme.primaryContainer,

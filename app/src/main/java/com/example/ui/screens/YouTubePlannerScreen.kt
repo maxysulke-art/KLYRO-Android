@@ -71,7 +71,6 @@ import com.example.ui.components.KlyroButton
 import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroTextField
 import com.example.ui.components.KlyroTopBar
-import com.example.ui.components.PrototypeNoticeBanner
 import com.example.ui.theme.KlyroMonoFontFamily
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -116,7 +115,7 @@ fun YouTubePlannerScreen(
             .widthIn(max = 600.dp)
             .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp).padding(bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
         // Video Preview Area
@@ -303,45 +302,6 @@ fun YouTubePlannerScreen(
 
           Spacer(modifier = Modifier.height(10.dp))
 
-          FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            SamplePresetChip(
-              label = "Shinjuku 4K",
-              onClick = {
-                onApplyPreset(
-                  "https://www.youtube.com/watch?v=klyroShinjuku4K",
-                  "00:18",
-                  "00:54",
-                  "Shinjuku Rain Walk — 4K HDR Street Session",
-                )
-              },
-            )
-            SamplePresetChip(
-              label = "Alpine Drone",
-              onClick = {
-                onApplyPreset(
-                  "https://youtu.be/klyroAlpine8K",
-                  "01:05",
-                  "01:42",
-                  "Dolomites Twilight Peaks — Aerial Reel",
-                )
-              },
-            )
-            SamplePresetChip(
-              label = "Studio Camera",
-              onClick = {
-                onApplyPreset(
-                  "https://www.youtube.com/watch?v=klyroRigSetup",
-                  "00:32",
-                  "00:48",
-                  "Cinema Rig Breakdown — Lighting Setup",
-                )
-              },
-            )
-          }
-
           Spacer(modifier = Modifier.height(14.dp))
 
           Row(
@@ -460,27 +420,8 @@ fun YouTubePlannerScreen(
           }
         }
 
-        PrototypeNoticeBanner(
-          text = "Preview planner generates timestamped clip URLs locally. Live YouTube stream playback requires native player integration.",
-        )
       }
     }
   }
 }
 
-@Composable
-private fun SamplePresetChip(label: String, onClick: () -> Unit) {
-  Surface(
-    onClick = onClick,
-    shape = RoundedCornerShape(50),
-    color = LocalKlyroThemeSpec.current.elevatedSurface,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-  ) {
-    Text(
-      text = label,
-      style = MaterialTheme.typography.labelMedium,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-    )
-  }
-}

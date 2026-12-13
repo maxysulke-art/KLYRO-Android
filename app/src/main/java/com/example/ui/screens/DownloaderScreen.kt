@@ -56,6 +56,9 @@ import androidx.compose.ui.unit.dp
 import com.example.model.DownloaderState
 import com.example.model.TaskProgressStatus
 import com.example.model.DownloadFormat
+import com.example.ui.components.KlyroActionButton
+import com.example.ui.components.KlyroPillInput
+import androidx.compose.ui.platform.LocalClipboardManager
 import com.example.ui.components.KlyroButton
 import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroTextField
@@ -99,77 +102,19 @@ fun DownloaderScreen(
             .widthIn(max = 600.dp)
             .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp).padding(bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
-        // Source URL Input
+        val clipboard = LocalClipboardManager.current
         KlyroCard {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Box(
-                modifier =
-                  Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.Bolt,
-                  contentDescription = null,
-                  tint = LocalKlyroThemeSpec.current.accentVariant,
-                  modifier = Modifier.size(18.dp),
-                )
-              }
-              Spacer(modifier = Modifier.width(10.dp))
-              Text(
-                text = "Media Source URL",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-            }
-
-            Surface(
-              onClick = { onUrlChange("https://www.youtube.com/watch?v=aqz-KE-bpKQ") },
-              shape = RoundedCornerShape(50),
-              color = LocalKlyroThemeSpec.current.elevatedSurface,
-              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            ) {
-              Text(
-                text = "Sample URL",
-                style = MaterialTheme.typography.labelMedium,
-                color = LocalKlyroThemeSpec.current.accentVariant,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-              )
-            }
+          Text("Video link", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KlyroPillInput(value = state.urlInput, onValueChange = onUrlChange, placeholder = "Paste YouTube link…",
+              leadingIcon = Icons.Rounded.Link, modifier = Modifier.weight(1f).testTag("downloader_url_input"))
+            androidx.compose.material3.TextButton(onClick = {
+              clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let(onUrlChange)
+            }) { Text("Paste") }
           }
-
-          Spacer(modifier = Modifier.height(12.dp))
-
-          KlyroTextField(
-            value = state.urlInput,
-            onValueChange = onUrlChange,
-            label = "Video or Clip URL",
-            placeholder = "https://youtu.be/...",
-            leadingIcon = Icons.Rounded.Link,
-            isMonospace = true,
-            trailingContent = {
-              if (state.urlInput.isNotEmpty()) {
-                IconButton(onClick = { onUrlChange("") }) {
-                  Icon(
-                    imageVector = Icons.Rounded.Clear,
-                    contentDescription = "Clear URL",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                }
-              }
-            },
-            modifier = Modifier.testTag("downloader_url_input"),
-          )
         }
 
         if (state.title.isNotBlank() || state.isLoadingInfo || state.errorMessage != null) {
@@ -187,9 +132,8 @@ fun DownloaderScreen(
             }
           }
         }
-        KlyroButton(
-          outlined = true,
-          text = if (state.isLoadingInfo) "Extracting formats…" else "Get real video formats",
+        KlyroActionButton(
+          text = if (state.isLoadingInfo) "Fetching…" else "Fetch video",
           icon = Icons.Rounded.HighQuality,
           onClick = onLoadInfo,
           enabled = !state.isLoadingInfo && state.status != TaskProgressStatus.RUNNING && state.urlInput.isNotBlank(),
@@ -318,13 +262,12 @@ fun DownloaderScreen(
             )
           }
           Spacer(modifier = Modifier.height(16.dp))
-          KlyroButton(
-            text =
-              when (state.status) {
-                TaskProgressStatus.RUNNING -> "Downloading…"
-                TaskProgressStatus.COMPLETED -> "Download Again"
-                else -> "Download (${state.selectedFormat?.label ?: "Select format"})"
-              },
+          KlyroActionButton(
+            text = when (state.status) {
+              TaskProgressStatus.RUNNING -> "Downloading…"
+              TaskProgressStatus.COMPLETED -> "Download Again"
+              else -> "Download Clip"
+            },
             icon = Icons.Rounded.Download,
             enabled = state.urlInput.isNotBlank() && state.selectedFormat != null && state.status != TaskProgressStatus.RUNNING,
             onClick = onStartDownload,

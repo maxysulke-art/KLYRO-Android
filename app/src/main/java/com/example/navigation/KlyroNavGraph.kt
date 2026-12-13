@@ -12,11 +12,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,6 +26,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.AppearanceDataStore
+import com.example.ui.components.KlyroFloatingNavBar
+import com.example.ui.components.KlyroPrimaryTab
+import com.example.ui.components.KlyroQuickAction
 import com.example.ui.screens.AppearanceScreen
 import com.example.ui.screens.ExportScreen
 import com.example.ui.screens.HomeScreen
@@ -87,35 +86,42 @@ fun KlyroNavGraph(
   val exportState by viewModel.exportState.collectAsStateWithLifecycle()
   val backStack by navController.currentBackStackEntryAsState()
   val currentRoute = backStack?.destination?.route
-  val primary = listOf(
-    PrimaryDestination(KlyroRoutes.HOME, "Home", Icons.Rounded.Home),
-    PrimaryDestination(KlyroRoutes.DOWNLOADER, "Downloader", Icons.Rounded.Download),
-    PrimaryDestination(KlyroRoutes.LOCAL_EDITOR, "Editor", Icons.Rounded.Movie),
-    PrimaryDestination(KlyroRoutes.SETTINGS, "Settings", Icons.Rounded.Settings),
-  )
-  val showBottomBar = currentRoute in primary.map { it.route } || currentRoute == KlyroRoutes.APPEARANCE
+  val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+  val selectedTab = when (currentRoute) {
+    KlyroRoutes.HOME -> KlyroPrimaryTab.HOME
+    KlyroRoutes.DOWNLOADER, KlyroRoutes.MP4_IMPORTER, KlyroRoutes.YOUTUBE_PLANNER -> KlyroPrimaryTab.DOWNLOADER
+    KlyroRoutes.LOCAL_EDITOR, KlyroRoutes.EXPORT -> KlyroPrimaryTab.EDITOR
+    else -> KlyroPrimaryTab.SETTINGS
+  }
   Scaffold(
     modifier = modifier,
     contentWindowInsets = WindowInsets(0, 0, 0, 0),
     bottomBar = {
-      if (showBottomBar) {
-        NavigationBar(windowInsets = WindowInsets.navigationBars) {
-          primary.forEach { destination ->
-            NavigationBarItem(
-              selected = currentRoute == destination.route || (destination.route == KlyroRoutes.SETTINGS && currentRoute == KlyroRoutes.APPEARANCE),
-              onClick = {
-                navController.navigate(destination.route) {
-                  popUpTo(KlyroRoutes.HOME) { saveState = true }
-                  launchSingleTop = true
-                  restoreState = true
-                }
-              },
-              icon = { Icon(destination.icon, contentDescription = destination.label) },
-              label = { Text(destination.label) },
-            )
+      KlyroFloatingNavBar(
+        selectedTab = selectedTab,
+        onTabSelected = { tab ->
+          val route = when (tab) {
+            KlyroPrimaryTab.HOME -> KlyroRoutes.HOME
+            KlyroPrimaryTab.DOWNLOADER -> KlyroRoutes.DOWNLOADER
+            KlyroPrimaryTab.EDITOR -> KlyroRoutes.LOCAL_EDITOR
+            KlyroPrimaryTab.SETTINGS -> KlyroRoutes.SETTINGS
           }
-        }
-      }
+          navController.navigate(route) {
+            popUpTo(KlyroRoutes.HOME) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+          }
+        },
+        onQuickAction = { action ->
+          when (action) {
+            KlyroQuickAction.PASTE_YOUTUBE_URL -> {
+              clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let(viewModel::updateDownloaderUrl)
+              navController.navigate(KlyroRoutes.DOWNLOADER)
+            }
+            KlyroQuickAction.IMPORT_LOCAL_MP4 -> navController.navigate(KlyroRoutes.MP4_IMPORTER)
+          }
+        },
+      )
     },
   ) { contentPadding ->
     NavHost(
@@ -131,10 +137,10 @@ fun KlyroNavGraph(
         HomeScreen(recentProjects, { navController.navigate(KlyroRoutes.YOUTUBE_PLANNER) },
           { navController.navigate(KlyroRoutes.DOWNLOADER) }, { navController.navigate(KlyroRoutes.MP4_IMPORTER) },
           { navController.navigate(KlyroRoutes.LOCAL_EDITOR) }, { project -> viewModel.openProjectInEditor(project); navController.navigate(KlyroRoutes.LOCAL_EDITOR) },
-          { navController.navigate(KlyroRoutes.APPEARANCE) })
+          { navController.navigate(KlyroRoutes.APPEARANCE) }, viewModel::updateDownloaderUrl)
       }
       composable(KlyroRoutes.SETTINGS) {
-        SettingsHubScreen(onOpen = { page -> navController.navigate(page.route) })
+        SettingsHubScreen(settings, { key, value -> scope.launch { store.setBooleanSetting(key, value) } }, { key, value -> scope.launch { store.setStringSetting(key, value) } }, appearanceMode == KlyroColorMode.AMOLED, { enabled -> onAppearanceModeChange(if (enabled) KlyroColorMode.AMOLED else KlyroColorMode.DARK) }, onOpen = { page -> navController.navigate(page.route) })
       }
       composable(KlyroRoutes.APPEARANCE) {
         AppearanceScreen(appearanceStyle, appearanceMode, onAppearanceStyleChange, onAppearanceModeChange,

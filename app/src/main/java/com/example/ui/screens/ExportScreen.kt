@@ -55,7 +55,6 @@ import com.example.model.ExportState
 import com.example.ui.components.KlyroButton
 import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroTopBar
-import com.example.ui.components.PrototypeNoticeBanner
 import com.example.ui.theme.KlyroMonoFontFamily
 
 @Composable
@@ -98,7 +97,7 @@ fun ExportScreen(
             .widthIn(max = 600.dp)
             .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp).padding(bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
         // Export Progress Card

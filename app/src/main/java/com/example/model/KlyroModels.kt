@@ -41,12 +41,12 @@ data class RecentProject(
 )
 
 data class YouTubePlannerState(
-  val urlInput: String = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-  val startTimestamp: String = "00:18",
-  val endTimestamp: String = "00:54",
+  val urlInput: String = "",
+  val startTimestamp: String = "",
+  val endTimestamp: String = "",
   val generatedClipLink: String? = null,
-  val previewTitle: String = "Shinjuku Rain Walk — 4K HDR Street Session",
-  val previewChannel: String = "Kuroda Visuals • 04:12",
+  val previewTitle: String = "",
+  val previewChannel: String = "",
   val isPreviewPlaying: Boolean = false,
   val errorMessage: String? = null,
 )
@@ -73,23 +73,23 @@ data class DownloaderState(
 )
 
 data class Mp4ImporterState(
-  val urlInput: String = "https://cdn.klyro.studio/samples/alpine_twilight_1080p.mp4",
+  val urlInput: String = "",
   val status: TaskProgressStatus = TaskProgressStatus.IDLE,
   val progress: Float = 0f,
   val downloadedMb: String = "0.0 MB",
   val totalMb: String = "64.8 MB",
-  val statusMessage: String = "Paste a direct .mp4 stream URL to preview import",
+  val statusMessage: String = "Choose a local video or paste a direct MP4 link.",
 )
 
 data class LocalEditorState(
-  val clipTitle: String = "Shinjuku_Neon_Cut.mp4",
-  val sourceDescription: String = "Sample Studio Clip • 1080p • 60fps",
+  val clipTitle: String = "No video selected",
+  val sourceDescription: String = "Select a video from your device to begin.",
   val pickedVideoUri: String? = null,
   @DrawableRes val previewRes: Int = R.drawable.img_preview_cyber_city_1797077794857,
-  val totalDurationSeconds: Int = 60,
-  val trimStartSeconds: Float = 8f,
-  val trimEndSeconds: Float = 38f,
-  val playheadSeconds: Float = 8f,
+  val totalDurationSeconds: Int = 0,
+  val trimStartSeconds: Float = 0f,
+  val trimEndSeconds: Float = 0f,
+  val playheadSeconds: Float = 0f,
   val isPlaying: Boolean = false,
   val aspectRatio: AspectRatioOption = AspectRatioOption.ORIGINAL,
   val cropZoom: Float = 1.0f,
