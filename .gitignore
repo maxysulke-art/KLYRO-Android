@@ -17,3 +17,7 @@ local.properties
 .env
 debug.keystore
 .android-preview/
+
+# Gemini CLI runtime settings and temporary GitHub credentials
+.gemini/
+gha-creds-*.json

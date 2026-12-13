@@ -1,0 +1,109 @@
+name: Gemini PR Review
+
+on:
+  pull_request:
+    # Do not review the setup PR itself or rerun for reviewer-config-only edits.
+    paths-ignore:
+      - ".github/workflows/**"
+      - "GEMINI.md"
+      - ".gitignore"
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to review
+        required: true
+        type: number
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: gemini-review-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # Do not expose the API key to pull requests originating from forks.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e
+        with:
+          persist-credentials: false
+
+      - name: Record review start time
+        id: review_start
+        run: echo "timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Run Gemini code review
+        id: gemini
+        uses: google-github-actions/run-gemini-cli@f77273f6c914e4bf38440cf36a0369cb64a37489
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_CLI_TRUST_WORKSPACE: 'true'
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          github_pr_number: ${{ github.event.pull_request.number || inputs.pr_number }}
+          upload_artifacts: true
+          workflow_name: gemini-review
+          settings: |-
+            {
+              "model": {
+                "maxSessionTurns": 20
+              },
+              "telemetry": {
+                "enabled": false
+              },
+              "mcpServers": {
+                "github": {
+                  "command": "docker",
+                  "args": [
+                    "run",
+                    "-i",
+                    "--rm",
+                    "-e",
+                    "GITHUB_PERSONAL_ACCESS_TOKEN",
+                    "ghcr.io/github/github-mcp-server:v0.27.0"
+                  ],
+                  "includeTools": [
+                    "pull_request_read",
+                    "pull_request_review_write",
+                    "add_comment_to_pending_review"
+                  ],
+                  "env": {
+                    "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
+                  }
+                }
+              },
+              "tools": {
+                "core": []
+              }
+            }
+          extensions: |-
+            [
+              "https://github.com/gemini-cli-extensions/code-review"
+            ]
+          prompt: |-
+            /pr-code-review
+
+      - name: Verify Gemini submitted a review
+        if: always() && steps.gemini.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+          REVIEW_START: ${{ steps.review_start.outputs.timestamp }}
+        run: |
+          set -euo pipefail
+          reviews="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews" --paginate)"
+          count="$(jq --arg since "${REVIEW_START}" '[.[] | select(.user.login == "github-actions[bot]" and .submitted_at != null and .submitted_at >= $since)] | length' <<< "${reviews}")"
+          if [[ "${count}" -lt 1 ]]; then
+            echo "::error::Gemini finished, but no new GitHub review was submitted. Check the uploaded Gemini logs."
+            exit 1
+          fi
+          echo "Verified: Gemini submitted ${count} review(s) during this run."
