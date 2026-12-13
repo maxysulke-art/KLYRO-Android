@@ -360,8 +360,8 @@ object MaglevDownloaderEngine {
      */
     private fun attachDuplicateDownload(addResult: Map<String, Any?>): Map<String, Any?> {
         if (addResult["ok"] == true || addResult["code"] != "DUPLICATE") return addResult
-        val id = addResult["id"] as? String
-            ?: return Json.failure("DUPLICATE_NOT_FOUND", "Maglev reported a duplicate without its download id.")
+        val id = (addResult["id"] as? String)?.takeIf { it.isNotBlank() }
+            ?: return addResult
 
         val listResult = Json.parseObject(NativeCore.nativeListTorrents())
         if (listResult["ok"] != true) {
