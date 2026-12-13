@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,12 +24,17 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.KlyroTopBar
 import com.example.ui.components.KlyroOrganicIconBadge
+import com.example.ui.components.KlyroBentoCard
+import com.example.ui.theme.LocalKlyroThemeSpec
 import com.example.ui.theme.KlyroColorMode
 import com.example.ui.theme.KlyroVisualStyle
 import com.example.ui.theme.ThemeDefinitions
@@ -48,31 +54,47 @@ fun AppearanceScreen(style: KlyroVisualStyle, mode: KlyroColorMode, onStyleChang
       item {
         Text("COLOUR MODE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-          KlyroColorMode.entries.forEach { option -> FilterChip(selected = mode == option, onClick = { onModeChange(option) }, label = { Text(option.title) }) }
+          KlyroColorMode.entries.forEach { option ->
+            FilterChip(selected = mode == option, onClick = { onModeChange(option) },
+              colors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = Color(0xFF7CE3A0),
+                selectedLabelColor = Color(0xFF141612),
+                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+              ),
+              label = { Text(option.title) })
+          }
         }
       }
       item { Spacer(Modifier.height(4.dp)); Text("VISUAL STYLE · 6 SYSTEMS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
       items(KlyroVisualStyle.entries) { option ->
         val selected = style == option
         val preview = ThemeDefinitions.resolve(option, mode)
-        Surface(onClick = { onStyleChange(option) }, shape = RoundedCornerShape(preview.cornerRadius),
-          color = preview.surface, border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) preview.accent else preview.outline)) {
-          Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-              KlyroOrganicIconBadge(Icons.Rounded.Brush, option.title, tint = preview.textPrimary, size = 42.dp)
-              Column(Modifier.weight(1f)) {
-                Text(option.title, style = MaterialTheme.typography.titleMedium, color = preview.textPrimary)
+        CompositionLocalProvider(LocalKlyroThemeSpec provides preview) {
+          KlyroBentoCard(
+            modifier = Modifier.clickable { onStyleChange(option) },
+            containerColor = preview.surface,
+            contentPadding = PaddingValues(16.dp),
+          ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+              KlyroOrganicIconBadge(Icons.Rounded.Brush, option.title, size = 48.dp, tint = preview.textPrimary)
+              Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(option.title, style = MaterialTheme.typography.titleMedium, color = preview.textPrimary, fontWeight = FontWeight.Bold)
                 Text(option.description, style = MaterialTheme.typography.bodySmall, color = preview.textSecondary)
               }
               if (selected) Text("ACTIVE", style = MaterialTheme.typography.labelSmall, color = preview.accent)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Box(Modifier.weight(1f).height(38.dp).background(preview.background, RoundedCornerShape(8.dp)).padding(5.dp)) {
-                Box(Modifier.fillMaxWidth(.72f).height(8.dp).background(preview.accent, RoundedCornerShape(5.dp)))
-                Box(Modifier.fillMaxWidth(.42f).height(6.dp).padding(top = 2.dp).background(preview.textSecondary, RoundedCornerShape(5.dp)))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+              Box(Modifier.weight(1f).height(48.dp).background(preview.background, RoundedCornerShape(10.dp)).padding(7.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                  Box(Modifier.fillMaxWidth(.72f).height(8.dp).background(preview.textPrimary, RoundedCornerShape(5.dp)))
+                  Box(Modifier.fillMaxWidth(.45f).height(6.dp).background(preview.textSecondary, RoundedCornerShape(5.dp)))
+                }
               }
-              Box(Modifier.size(38.dp).background(preview.accent, RoundedCornerShape(9.dp)))
-              Box(Modifier.size(38.dp).background(preview.elevatedSurface, RoundedCornerShape(9.dp)).background(preview.gradientStart.copy(alpha=.18f), RoundedCornerShape(9.dp)))
+              Box(Modifier.size(42.dp).background(preview.accent, RoundedCornerShape(if (preview.isHardShadow) 4.dp else 12.dp)))
+              Box(Modifier.size(42.dp).background(preview.elevatedSurface, RoundedCornerShape(if (preview.isHardShadow) 4.dp else 12.dp)),
+                contentAlignment = androidx.compose.ui.Alignment.Center) {
+                Box(Modifier.fillMaxWidth(.55f).height(5.dp).background(preview.accentVariant, RoundedCornerShape(4.dp)))
+              }
             }
           }
         }

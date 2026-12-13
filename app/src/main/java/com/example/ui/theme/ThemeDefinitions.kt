@@ -37,13 +37,13 @@ object ThemeDefinitions {
       FontWeight.SemiBold, 1f, Color(0xFF202A40), Color(0xFF171D2B)
     )
     KlyroVisualStyle.NEOBRUTALISM -> Recipe(
-      Color(0xFFFFD426), Color(0xFF34D353), Color(0xFFF5F0E6), Color(0xFFFFFCF4),
+      Color(0xFFFFD426), Color(0xFF34D353), Color(0xFFFAF9F5), Color(0xFFFFFCF4),
       Color(0xFFFFD426), Color(0xFF171717), Color(0xFF34D353), 8, 2f, 0, 0, 0,
       18, 12, KlyroCardDensity.COMFORTABLE, KlyroSurfaceTreatment.NEOBRUTAL,
       FontWeight.Black, 1f, Color(0xFFFFD426), Color(0xFFFFFCF4)
     )
     KlyroVisualStyle.SOFT_NEUMORPHISM -> Recipe(
-      Color(0xFFB8B0E8), Color(0xFFE3DFF7), Color(0xFFE3E5EA), Color(0xFFE7E9EF),
+      Color(0xFFB8B0E8), Color(0xFFE3DFF7), Color(0xFFECEBE6), Color(0xFFECEBE6),
       Color(0xFFEBEDF3), Color(0xFFD0D3DC), Color(0xFFB8B0E8), 25, 0f, 3, 10, 9,
       20, 16, KlyroCardDensity.SPACIOUS, KlyroSurfaceTreatment.NEUMORPHIC,
       FontWeight.Medium, 1f, Color(0xFFF2F3F7), Color(0xFFDDE0E8)
@@ -55,7 +55,7 @@ object ThemeDefinitions {
       FontWeight.Medium, .78f, Color(0xFF79E4ED), Color(0xFFFFC8B7)
     )
     KlyroVisualStyle.BOLD_POP_BENTO -> Recipe(
-      Color(0xFFFFFFFF), Color(0xFFDDF948), Color(0xFF050505), Color(0xFF171717),
+      Color(0xFFDDF948), Color(0xFFFF63B8), Color(0xFF000000), Color(0xFF171717),
       Color(0xFF242424), Color(0xFF3B3B3B), Color(0xFFDDF948), 20, 0f, 1, 5, 0,
       18, 14, KlyroCardDensity.COMFORTABLE, KlyroSurfaceTreatment.POP_BENTO,
       FontWeight.Bold, 1f, Color(0xFFDDF948), Color(0xFF2CE574)
@@ -76,15 +76,15 @@ object ThemeDefinitions {
       amoled -> Color(0xFF000000)
       light -> when (style) {
         KlyroVisualStyle.ORION_EXPRESSIVE -> Color(0xFFF3F6F2)
-        KlyroVisualStyle.NEOBRUTALISM -> Color(0xFFF5F0E6)
-        KlyroVisualStyle.SOFT_NEUMORPHISM -> Color(0xFFE3E5EA)
+        KlyroVisualStyle.NEOBRUTALISM -> Color(0xFFFAF9F5)
+        KlyroVisualStyle.SOFT_NEUMORPHISM -> Color(0xFFECEBE6)
         KlyroVisualStyle.LIQUID_GLASS -> Color(0xFFEAF1F7)
-        KlyroVisualStyle.BOLD_POP_BENTO -> Color(0xFFF7F5F0)
+        KlyroVisualStyle.BOLD_POP_BENTO -> Color(0xFF000000)
         KlyroVisualStyle.FLAT_EDITORIAL -> Color(0xFFEDF4E2)
       }
       style == KlyroVisualStyle.ORION_EXPRESSIVE || style == KlyroVisualStyle.BOLD_POP_BENTO -> Color(0xFF000000)
-      style == KlyroVisualStyle.NEOBRUTALISM -> Color(0xFF24211B)
-      style == KlyroVisualStyle.SOFT_NEUMORPHISM -> Color(0xFF252630)
+      style == KlyroVisualStyle.NEOBRUTALISM -> Color(0xFF161618)
+      style == KlyroVisualStyle.SOFT_NEUMORPHISM -> Color(0xFF24262B)
       style == KlyroVisualStyle.FLAT_EDITORIAL -> Color(0xFF141612)
       else -> r.background
     }
@@ -94,22 +94,22 @@ object ThemeDefinitions {
       amoled && style == KlyroVisualStyle.BOLD_POP_BENTO -> Color(0xFF151515)
       amoled && style == KlyroVisualStyle.LIQUID_GLASS -> Color(0xB8182638)
       amoled -> r.surface
-      style == KlyroVisualStyle.NEOBRUTALISM -> Color(0xFF29261F)
-      style == KlyroVisualStyle.SOFT_NEUMORPHISM -> Color(0xFF30313C)
+      style == KlyroVisualStyle.NEOBRUTALISM -> Color(0xFF242428)
+      style == KlyroVisualStyle.SOFT_NEUMORPHISM -> Color(0xFF303238)
       style == KlyroVisualStyle.FLAT_EDITORIAL -> Color(0xFF252A21)
       else -> r.surface
     }
     val elevated = when {
       light -> r.elevated
-      style == KlyroVisualStyle.NEOBRUTALISM -> Color(0xFF393326)
-      style == KlyroVisualStyle.SOFT_NEUMORPHISM -> Color(0xFF373844)
+      style == KlyroVisualStyle.NEOBRUTALISM -> Color(0xFF303034)
+      style == KlyroVisualStyle.SOFT_NEUMORPHISM -> Color(0xFF373A41)
       style == KlyroVisualStyle.FLAT_EDITORIAL -> Color(0xFF30372A)
       else -> r.elevated
     }
     val primaryText = when {
-      style == KlyroVisualStyle.NEOBRUTALISM && light -> Color(0xFF171717)
-      style == KlyroVisualStyle.NEOBRUTALISM -> Color(0xFFFFFCF4)
-      style == KlyroVisualStyle.SOFT_NEUMORPHISM && light -> Color(0xFF30313A)
+      style == KlyroVisualStyle.NEOBRUTALISM && light -> Color(0xFF141414)
+      style == KlyroVisualStyle.NEOBRUTALISM -> Color(0xFFF7F7F2)
+      style == KlyroVisualStyle.SOFT_NEUMORPHISM && light -> Color(0xFF292B2F)
       style == KlyroVisualStyle.FLAT_EDITORIAL && light -> Color(0xFF141612)
       style == KlyroVisualStyle.BOLD_POP_BENTO && light -> Color(0xFFF7F7F7)
       light -> Color(0xFF20232B)
@@ -118,7 +118,7 @@ object ThemeDefinitions {
     val secondaryText = if (light) Color(0xFF62675D) else Color(0xFFB9BEC8)
     val outline = if (style == KlyroVisualStyle.NEOBRUTALISM) Color(0xFF171717)
       else if (light) r.outline.copy(alpha = .75f) else r.outline
-    val accent = if (style == KlyroVisualStyle.BOLD_POP_BENTO) Color(0xFFFFFFFF) else r.accent
+    val accent = r.accent
     return KlyroThemeSpec(
       style = style, mode = mode, background = background, surface = surface, elevatedSurface = elevated,
       accent = accent, accentVariant = r.accentVariant, outline = outline, textPrimary = primaryText,

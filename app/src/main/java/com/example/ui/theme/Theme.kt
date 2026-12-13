@@ -19,7 +19,7 @@ fun KlyroTheme(
   val spec = ThemeDefinitions.resolve(style, mode)
   val scheme = if (mode == KlyroColorMode.LIGHT) {
     lightColorScheme(
-      primary = spec.accent, onPrimary = if (style == KlyroVisualStyle.BOLD_POP_BENTO) Color.Black else Color.White,
+      primary = spec.accent, onPrimary = Color(0xFF141612),
       primaryContainer = spec.accentVariant, onPrimaryContainer = spec.textPrimary,
       secondary = spec.accentVariant, onSecondary = spec.textPrimary,
       secondaryContainer = spec.elevatedSurface, onSecondaryContainer = spec.textPrimary,
@@ -31,7 +31,7 @@ fun KlyroTheme(
     )
   } else {
     darkColorScheme(
-      primary = spec.accent, onPrimary = if (style == KlyroVisualStyle.BOLD_POP_BENTO) Color.Black else Color(0xFF101017),
+      primary = spec.accent, onPrimary = Color(0xFF141612),
       primaryContainer = spec.elevatedSurface, onPrimaryContainer = spec.accentVariant,
       secondary = spec.accentVariant, onSecondary = spec.background,
       secondaryContainer = spec.surface, onSecondaryContainer = spec.textPrimary,

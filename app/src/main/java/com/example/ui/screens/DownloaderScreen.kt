@@ -4,6 +4,9 @@ import com.example.ui.theme.LocalKlyroThemeSpec
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,6 +52,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -118,17 +123,35 @@ fun DownloaderScreen(
         }
 
         if (state.title.isNotBlank() || state.isLoadingInfo || state.errorMessage != null) {
-          KlyroCard {
-            Text(
-              text = state.title.ifBlank { if (state.isLoadingInfo) "Extracting video information…" else "Video information" },
-              style = MaterialTheme.typography.titleMedium,
-              color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (state.durationLabel.isNotBlank()) {
-              Text(text = "Duration • ${state.durationLabel}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          val thumbnail by androidx.compose.runtime.produceState<Bitmap?>(null, state.urlInput, state.title) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+              runCatching {
+                val id = Regex("""(?:youtu\.be/|youtube\.com/(?:watch\?.*v=|shorts/|embed/))([A-Za-z0-9_-]{11})""")
+                  .find(state.urlInput)?.groupValues?.getOrNull(1)
+                id?.let { BitmapFactory.decodeStream(java.net.URL("https://i.ytimg.com/vi/$it/hqdefault.jpg").openStream()) }
+              }.getOrNull()
             }
-            if (state.errorMessage != null) {
-              Text(text = state.errorMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+          }
+          KlyroCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+              thumbnail?.let { bitmap ->
+                Image(bitmap.asImageBitmap(), contentDescription = "Video thumbnail",
+                  modifier = Modifier.size(width = 116.dp, height = 72.dp).clip(RoundedCornerShape(12.dp)),
+                  contentScale = ContentScale.Crop)
+              }
+              Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                  text = state.title.ifBlank { if (state.isLoadingInfo) "Extracting video information…" else "Video information" },
+                  style = MaterialTheme.typography.titleMedium,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (state.durationLabel.isNotBlank()) {
+                  Text(text = "Duration • ${state.durationLabel}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (state.errorMessage != null) {
+                  Text(text = state.errorMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+              }
             }
           }
         }

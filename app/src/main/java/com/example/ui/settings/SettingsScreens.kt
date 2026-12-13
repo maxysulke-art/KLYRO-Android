@@ -93,10 +93,10 @@ fun SettingsHubScreen(
         }
         KlyroQuickToggleGrid(
           toggles = listOf(
-            KlyroQuickToggleItem("amoled", "AMOLED Mode", Icons.Rounded.Brush, amoled),
-            KlyroQuickToggleItem("crop", "Auto 9:16 Crop", Icons.Rounded.Movie, prefs.editorAspectRatio == "9:16"),
-            KlyroQuickToggleItem("mute", "Mute Audio Default", Icons.Rounded.PlayCircle, prefs.defaultMute),
-            KlyroQuickToggleItem("clipboard", "Clipboard Auto-Detect", Icons.Rounded.ContentPaste, prefs.clipboardAutoDetect),
+            KlyroQuickToggleItem("amoled", "AMOLED", Icons.Rounded.Brush, amoled),
+            KlyroQuickToggleItem("crop", "Auto 9:16", Icons.Rounded.Movie, prefs.editorAspectRatio == "9:16"),
+            KlyroQuickToggleItem("mute", "Mute Audio", Icons.Rounded.PlayCircle, prefs.defaultMute),
+            KlyroQuickToggleItem("clipboard", "Clipboard", Icons.Rounded.ContentPaste, prefs.clipboardAutoDetect),
           ),
           onToggle = { id, value ->
             when (id) {

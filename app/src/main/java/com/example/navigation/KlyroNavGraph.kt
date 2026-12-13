@@ -32,6 +32,7 @@ import com.example.ui.components.KlyroQuickAction
 import com.example.ui.screens.AppearanceScreen
 import com.example.ui.screens.ExportScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.LocalVideoEditorScreen
 import com.example.ui.screens.DownloaderScreen
 import com.example.ui.screens.Mp4ImporterScreen
@@ -46,6 +47,7 @@ import kotlinx.coroutines.launch
 
 object KlyroRoutes {
   const val HOME = "home"
+  const val LIBRARY = "library"
   const val YOUTUBE_PLANNER = "youtube_planner"
   const val DOWNLOADER = "youtube_downloader"
   const val MP4_IMPORTER = "mp4_importer"
@@ -88,7 +90,7 @@ fun KlyroNavGraph(
   val currentRoute = backStack?.destination?.route
   val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
   val selectedTab = when (currentRoute) {
-    KlyroRoutes.HOME -> KlyroPrimaryTab.HOME
+    KlyroRoutes.HOME, KlyroRoutes.LIBRARY -> KlyroPrimaryTab.HOME
     KlyroRoutes.DOWNLOADER, KlyroRoutes.MP4_IMPORTER, KlyroRoutes.YOUTUBE_PLANNER -> KlyroPrimaryTab.DOWNLOADER
     KlyroRoutes.LOCAL_EDITOR, KlyroRoutes.EXPORT -> KlyroPrimaryTab.EDITOR
     else -> KlyroPrimaryTab.SETTINGS
@@ -136,9 +138,10 @@ fun KlyroNavGraph(
       composable(KlyroRoutes.HOME) {
         HomeScreen(recentProjects, { navController.navigate(KlyroRoutes.YOUTUBE_PLANNER) },
           { navController.navigate(KlyroRoutes.DOWNLOADER) }, { navController.navigate(KlyroRoutes.MP4_IMPORTER) },
-          { navController.navigate(KlyroRoutes.LOCAL_EDITOR) }, { project -> viewModel.openProjectInEditor(project); navController.navigate(KlyroRoutes.LOCAL_EDITOR) },
+          { navController.navigate(KlyroRoutes.LOCAL_EDITOR) }, { navController.navigate(KlyroRoutes.LIBRARY) },
           { navController.navigate(KlyroRoutes.APPEARANCE) }, viewModel::updateDownloaderUrl)
       }
+      composable(KlyroRoutes.LIBRARY) { LibraryScreen(recentProjects, { project -> viewModel.openProjectInEditor(project); navController.navigate(KlyroRoutes.LOCAL_EDITOR) }, onImport = { navController.navigate(KlyroRoutes.MP4_IMPORTER) }, onBack = { navController.popBackStack() }) }
       composable(KlyroRoutes.SETTINGS) {
         SettingsHubScreen(settings, { key, value -> scope.launch { store.setBooleanSetting(key, value) } }, { key, value -> scope.launch { store.setStringSetting(key, value) } }, appearanceMode == KlyroColorMode.AMOLED, { enabled -> onAppearanceModeChange(if (enabled) KlyroColorMode.AMOLED else KlyroColorMode.DARK) }, onOpen = { page -> navController.navigate(page.route) })
       }

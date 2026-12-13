@@ -67,6 +67,7 @@ import com.example.ui.theme.KlyroSurfaceHighest
 import com.example.ui.theme.KlyroTextMuted
 import com.example.ui.theme.KlyroTextPrimary
 import com.example.ui.theme.KlyroTextSecondary
+import com.example.ui.theme.LocalKlyroThemeSpec
 import com.example.ui.theme.KlyroVoid
 
 @Composable
@@ -117,16 +118,13 @@ fun KlyroTopBar(
   modifier: Modifier = Modifier,
   trailingBadgeText: String = "",
   onSettings: (() -> Unit)? = null,
-) {
+ ) {
+  val spec = LocalKlyroThemeSpec.current
   Column(
     modifier =
       modifier
         .fillMaxWidth()
-        .background(
-          Brush.verticalGradient(
-            colors = listOf(KlyroVoid, KlyroVoid.copy(alpha = 0.92f), Color.Transparent),
-          )
-        )
+        .background(spec.background)
         .statusBarsPadding()
         .padding(horizontal = 16.dp, vertical = 12.dp)
   ) {
@@ -146,14 +144,14 @@ fun KlyroTopBar(
               Modifier
                 .size(48.dp)
                 .clip(CircleShape)
-                .background(KlyroSurfaceElevated)
-                .border(1.dp, KlyroOutline, CircleShape)
+                .background(spec.surface)
+                .border(1.dp, spec.outline, CircleShape)
                 .testTag("top_bar_back_button"),
           ) {
             Icon(
               imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
               contentDescription = "Navigate back",
-              tint = KlyroTextPrimary,
+              tint = spec.textPrimary,
             )
           }
           Spacer(modifier = Modifier.width(12.dp))
@@ -171,11 +169,11 @@ fun KlyroTopBar(
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
                 letterSpacing = 1.6.sp,
-                color = KlyroPurpleSoft,
+                color = spec.accent,
               )
               Text(
                 text = "  •  ",
-                color = KlyroTextMuted,
+                color = spec.textSecondary,
                 fontSize = 11.sp,
               )
             }
@@ -184,7 +182,7 @@ fun KlyroTopBar(
               fontFamily = KlyroMonoFontFamily,
               fontSize = 10.sp,
               letterSpacing = 1.2.sp,
-              color = KlyroTextSecondary,
+              color = spec.textSecondary,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
@@ -192,7 +190,7 @@ fun KlyroTopBar(
           Text(
             text = title,
             style = MaterialTheme.typography.headlineSmall,
-            color = KlyroTextPrimary,
+            color = spec.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
@@ -447,14 +445,10 @@ fun KlyroCard(
   ) {
     Column(
       Modifier.background(
-        when (spec.surfaceTreatment) {
-          com.example.ui.theme.KlyroSurfaceTreatment.GLASS,
-          com.example.ui.theme.KlyroSurfaceTreatment.AURORA,
-          com.example.ui.theme.KlyroSurfaceTreatment.NEON -> Brush.linearGradient(listOf(spec.gradientStart, spec.gradientEnd))
-          com.example.ui.theme.KlyroSurfaceTreatment.SOFT_DEPTH,
-          com.example.ui.theme.KlyroSurfaceTreatment.CLAY,
-          com.example.ui.theme.KlyroSurfaceTreatment.MATERIAL -> Brush.verticalGradient(listOf(spec.gradientStart, spec.gradientEnd))
-          else -> Brush.verticalGradient(listOf(spec.surface, spec.elevatedSurface))
+        if (spec.style == com.example.ui.theme.KlyroVisualStyle.LIQUID_GLASS) {
+          Brush.linearGradient(listOf(spec.gradientStart.copy(alpha = .28f), spec.surface, spec.gradientEnd.copy(alpha = .24f)))
+        } else {
+          Brush.linearGradient(listOf(spec.surface, spec.surface))
         }
       ).padding(contentPadding ?: PaddingValues(spec.cardPadding)),
       content = content,

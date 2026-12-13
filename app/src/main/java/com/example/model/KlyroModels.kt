@@ -85,7 +85,7 @@ data class LocalEditorState(
   val clipTitle: String = "No video selected",
   val sourceDescription: String = "Select a video from your device to begin.",
   val pickedVideoUri: String? = null,
-  @DrawableRes val previewRes: Int = R.drawable.img_preview_cyber_city_1797077794857,
+  @DrawableRes val previewRes: Int = 0,
   val totalDurationSeconds: Int = 0,
   val trimStartSeconds: Float = 0f,
   val trimEndSeconds: Float = 0f,
@@ -120,43 +120,6 @@ data class ExportState(
 )
 
 object SampleKlyroCatalog {
-  val recentProjects =
-    listOf(
-      RecentProject(
-        id = "proj_shinjuku",
-        title = "Shinjuku Rain Cut",
-        sourceLabel = "Local 4K Clip",
-        durationSeconds = 30,
-        resolution = "1080×1920",
-        aspectRatio = AspectRatioOption.PORTRAIT_9_16,
-        updatedAt = "12m ago",
-        thumbnailRes = R.drawable.img_preview_cyber_city_1797077794857,
-        fileSizeLabel = "42.6 MB",
-      ),
-      RecentProject(
-        id = "proj_alpine",
-        title = "Dolomites Twilight Drone",
-        sourceLabel = "MP4 Stream",
-        durationSeconds = 46,
-        resolution = "3840×2160",
-        aspectRatio = AspectRatioOption.LANDSCAPE_16_9,
-        updatedAt = "2h ago",
-        thumbnailRes = R.drawable.img_preview_alpine_drone_1797077793773,
-        fileSizeLabel = "118.4 MB",
-      ),
-      RecentProject(
-        id = "proj_studio",
-        title = "Cinema Rig B-Roll",
-        sourceLabel = "YouTube Download",
-        durationSeconds = 18,
-        resolution = "1080×1080",
-        aspectRatio = AspectRatioOption.SQUARE_1_1,
-        updatedAt = "Yesterday",
-        thumbnailRes = R.drawable.img_preview_studio_desk_1797077794683,
-        fileSizeLabel = "24.1 MB",
-      ),
-    )
-
   fun formatSeconds(seconds: Int): String {
     val safe = seconds.coerceAtLeast(0)
     val mins = safe / 60

@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -158,45 +159,57 @@ fun KlyroBentoCard(
     KlyroVisualStyle.FLAT_EDITORIAL -> RoundedCornerShape(18.dp)
     else -> RoundedCornerShape(27.dp)
   }
-  val hardShadow = spec.style == KlyroVisualStyle.NEOBRUTALISM
-  val ambient = if (spec.style == KlyroVisualStyle.LIQUID_GLASS) 14.dp else spec.shadowElevation
-  Box(
-    modifier = modifier.fillMaxWidth()
-      .then(if (hardShadow) Modifier.padding(end = 4.dp, bottom = 4.dp) else Modifier)
-      .shadow(if (hardShadow) 0.dp else ambient, shape, clip = false)
-      .clip(shape)
-      .background(containerColor ?: spec.surface)
-      .then(if (spec.borderWidth > 0.dp) Modifier.border(spec.borderWidth, spec.outline, shape) else Modifier)
-  ) {
-    if (hardShadow) {
+  val brutal = spec.style == KlyroVisualStyle.NEOBRUTALISM
+  val rim = spec.style == KlyroVisualStyle.LIQUID_GLASS
+  val soft = spec.style == KlyroVisualStyle.SOFT_NEUMORPHISM
+  Box(modifier = modifier.fillMaxWidth()) {
+    if (brutal) {
       Canvas(Modifier.matchParentSize()) {
-        drawRoundRect(Color.Black, topLeft = Offset(4.dp.toPx(), 4.dp.toPx()), size = Size(size.width - 4.dp.toPx(), size.height - 4.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
+        drawRoundRect(
+          Color.Black,
+          topLeft = Offset(4.dp.toPx(), 4.dp.toPx()),
+          size = Size(size.width - 4.dp.toPx(), size.height - 4.dp.toPx()),
+          cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()),
+        )
       }
     }
-    if (spec.style == KlyroVisualStyle.SOFT_NEUMORPHISM) {
-      Canvas(Modifier.matchParentSize()) {
-        drawRoundRect(Color.White.copy(alpha = .34f), topLeft = Offset(1.dp.toPx(), 1.dp.toPx()), size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(25.dp.toPx()), style = Stroke(1.dp.toPx()))
-        drawRoundRect(Color.Black.copy(alpha = .10f), topLeft = Offset(2.dp.toPx(), 3.dp.toPx()), size = Size(size.width - 4.dp.toPx(), size.height - 4.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(25.dp.toPx()), style = Stroke(1.dp.toPx()))
+    Box(
+      Modifier.fillMaxWidth()
+        .then(if (brutal) Modifier.padding(end = 4.dp, bottom = 4.dp) else Modifier)
+        .shadow(if (brutal) 0.dp else if (rim) 12.dp else spec.cardElevation, shape, clip = false)
+        .clip(shape)
+        .background(containerColor ?: spec.surface)
+        .then(if (spec.borderWidth > 0.dp) Modifier.border(spec.borderWidth, spec.outline, shape) else Modifier)
+        .then(if (rim) Modifier.border(1.5.dp, Brush.linearGradient(listOf(Color(0xFF8CECF2), Color(0xFFC9B7FF), Color(0xFFFFC8B7))), shape) else Modifier)
+    ) {
+      if (brutal) {
+        Box(Modifier.align(Alignment.TopStart).padding(start = 18.dp).width(56.dp).height(6.dp)
+          .background(spec.accent, RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp)))
       }
-    }
-    if (spec.style == KlyroVisualStyle.LIQUID_GLASS) {
-      Canvas(Modifier.matchParentSize()) {
-        drawRoundRect(brush = Brush.linearGradient(listOf(Color(0xFF8CECF2), Color(0xFFC9B7FF), Color(0xFFFFC8B7))), cornerRadius = androidx.compose.ui.geometry.CornerRadius(26.dp.toPx()), style = Stroke(1.5.dp.toPx()))
-      }
-    }
-    if (showCornerBlob && (spec.style == KlyroVisualStyle.ORION_EXPRESSIVE || spec.style == KlyroVisualStyle.FLAT_EDITORIAL)) {
-      Canvas(Modifier.matchParentSize()) {
-        val blob = Path().apply {
-          moveTo(size.width * .72f, 0f)
-          cubicTo(size.width * .92f, size.height * .02f, size.width * 1.02f, size.height * .22f, size.width, size.height * .42f)
-          lineTo(size.width, 0f)
-          close()
+      if (soft) {
+        Canvas(Modifier.matchParentSize()) {
+          drawRoundRect(Color.White.copy(alpha = if (spec.isLight) .48f else .10f),
+            topLeft = Offset(1.dp.toPx(), 1.dp.toPx()), size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(25.dp.toPx()), style = Stroke(1.dp.toPx()))
+          drawRoundRect(Color.Black.copy(alpha = if (spec.isLight) .12f else .30f),
+            topLeft = Offset(2.dp.toPx(), 3.dp.toPx()), size = Size(size.width - 4.dp.toPx(), size.height - 4.dp.toPx()),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(25.dp.toPx()), style = Stroke(1.dp.toPx()))
         }
-        drawPath(blob, color = spec.accentVariant.copy(alpha = .08f))
-        drawCircle(spec.accent.copy(alpha = .045f), radius = size.minDimension * .38f, center = Offset(size.width, 0f))
       }
+      if (showCornerBlob && spec.style == KlyroVisualStyle.ORION_EXPRESSIVE) {
+        Canvas(Modifier.matchParentSize()) {
+          val blob = Path().apply {
+            moveTo(size.width * .72f, 0f)
+            cubicTo(size.width * .92f, size.height * .02f, size.width * 1.02f, size.height * .22f, size.width, size.height * .42f)
+            lineTo(size.width, 0f)
+            close()
+          }
+          drawPath(blob, color = spec.accentVariant.copy(alpha = .10f))
+          drawCircle(spec.accent.copy(alpha = .055f), radius = size.minDimension * .38f, center = Offset(size.width, 0f))
+        }
+      }
+      Column(Modifier.fillMaxWidth().padding(contentPadding), content = content)
     }
-    Column(Modifier.fillMaxWidth().padding(contentPadding), content = content)
   }
 }
 
@@ -216,24 +229,29 @@ fun KlyroQuickTogglePill(
   modifier: Modifier = Modifier,
 ) {
   val spec = LocalKlyroThemeSpec.current
-  val active = if (spec.style == KlyroVisualStyle.ORION_EXPRESSIVE) Color(0xFF7CE3A0) else spec.accent
-  val fill = if (checked) active else if (spec.mode == com.example.ui.theme.KlyroColorMode.LIGHT) spec.elevatedSurface else Color(0xFF242630)
-  val foreground = if (checked && (spec.style == KlyroVisualStyle.ORION_EXPRESSIVE || spec.style == KlyroVisualStyle.BOLD_POP_BENTO || spec.style == KlyroVisualStyle.NEOBRUTALISM)) Color(0xFF17201A) else spec.textPrimary
+  val active = when (spec.style) {
+    KlyroVisualStyle.ORION_EXPRESSIVE -> Color(0xFF7CE3A0)
+    KlyroVisualStyle.NEOBRUTALISM -> Color(0xFFFFD426)
+    KlyroVisualStyle.SOFT_NEUMORPHISM -> Color(0xFFD7D0F4)
+    KlyroVisualStyle.LIQUID_GLASS -> Color(0xFF9BE8F2)
+    KlyroVisualStyle.BOLD_POP_BENTO -> Color(0xFFDDF948)
+    KlyroVisualStyle.FLAT_EDITORIAL -> Color(0xFF8CB33E)
+  }
+  val fill = if (checked) active else spec.surface
+  val ink = if (checked) Color(0xFF141612) else spec.textPrimary
   val shape = if (spec.style == KlyroVisualStyle.NEOBRUTALISM) RoundedCornerShape(12.dp) else CircleShape
   Row(
-    modifier = modifier.fillMaxWidth().clip(shape).background(fill)
+    modifier = modifier.fillMaxWidth().height(54.dp).clip(shape).background(fill)
       .then(if (spec.style == KlyroVisualStyle.NEOBRUTALISM) Modifier.border(2.dp, Color.Black, shape) else Modifier)
       .clickable { onCheckedChange(!checked) }
-      .padding(horizontal = 15.dp, vertical = 13.dp),
+      .padding(horizontal = 10.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
+    horizontalArrangement = Arrangement.spacedBy(7.dp),
   ) {
-    Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(19.dp))
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-      Text(title, color = foreground, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      Text(if (checked) "On" else "Off", color = foreground.copy(alpha = .72f), style = MaterialTheme.typography.labelSmall)
-    }
-    Switch(checked = checked, onCheckedChange = onCheckedChange)
+    Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(17.dp))
+    Text(title, color = ink, style = MaterialTheme.typography.labelMedium,
+      fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+    Box(Modifier.size(8.dp).clip(CircleShape).background(if (checked) ink else spec.textSecondary.copy(alpha = .55f)))
   }
 }
 
@@ -281,7 +299,11 @@ fun KlyroFloatingNavBar(
   ) {
     Row(
       modifier = Modifier.weight(1f).shadow(16.dp, CircleShape).clip(CircleShape)
-        .background(if (spec.style == KlyroVisualStyle.ORION_EXPRESSIVE) Color(0xFF20232D) else spec.surface)
+         .background(when (spec.style) {
+          KlyroVisualStyle.ORION_EXPRESSIVE -> Color(0xFF20232D)
+          KlyroVisualStyle.BOLD_POP_BENTO -> Color.White
+          else -> spec.surface
+        })
         .border(1.dp, spec.outline.copy(alpha = .35f), CircleShape)
         .padding(6.dp),
       verticalAlignment = Alignment.CenterVertically,
@@ -291,7 +313,7 @@ fun KlyroFloatingNavBar(
         val selected = selectedTab == tab
         val activeFill = when (spec.style) {
           KlyroVisualStyle.ORION_EXPRESSIVE -> Color(0xFF7CE3A0)
-          KlyroVisualStyle.BOLD_POP_BENTO -> Color.White
+          KlyroVisualStyle.BOLD_POP_BENTO -> Color(0xFFDDF948)
           else -> spec.accent
         }
         Row(
@@ -302,8 +324,8 @@ fun KlyroFloatingNavBar(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          Icon(tab.icon, contentDescription = tab.label, tint = if (selected) Color(0xFF17201A) else spec.textSecondary, modifier = Modifier.size(19.dp))
-          if (selected) Text(tab.label, color = Color(0xFF17201A), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+          Icon(tab.icon, contentDescription = tab.label, tint = if (selected || spec.style == KlyroVisualStyle.BOLD_POP_BENTO) Color(0xFF141612) else spec.textSecondary, modifier = Modifier.size(19.dp))
+          if (selected) Text(tab.label, color = Color(0xFF141612), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         }
       }
     }
@@ -350,8 +372,12 @@ fun KlyroPillInput(
   val spec = LocalKlyroThemeSpec.current
   val shape = if (spec.style == KlyroVisualStyle.NEOBRUTALISM) RoundedCornerShape(12.dp) else CircleShape
   Row(
-    modifier = modifier.fillMaxWidth().clip(shape).background(spec.elevatedSurface)
+    modifier = modifier.fillMaxWidth()
+      .then(if (spec.style == KlyroVisualStyle.NEOBRUTALISM) Modifier.padding(end = 4.dp, bottom = 4.dp).shadow(4.dp, shape, clip = false)
+        else if (spec.style == KlyroVisualStyle.SOFT_NEUMORPHISM) Modifier.shadow(spec.cardElevation, shape, clip = false) else Modifier)
+      .clip(shape).background(spec.elevatedSurface)
       .then(if (spec.borderWidth > 0.dp) Modifier.border(spec.borderWidth, spec.outline, shape) else Modifier)
+      .then(if (spec.style == KlyroVisualStyle.LIQUID_GLASS) Modifier.border(1.dp, Brush.linearGradient(listOf(Color(0xFF8CECF2), Color(0xFFC9B7FF), Color(0xFFFFC8B7))), shape) else Modifier)
       .padding(horizontal = 16.dp, vertical = 14.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -388,16 +414,22 @@ fun KlyroActionButton(
     KlyroVisualStyle.FLAT_EDITORIAL -> Color(0xFF8CB33E)
     else -> spec.accent
   }
+  val disabledFill = if (spec.isLight) Color(0xFFD9DCD5) else Color(0xFF3A3D45)
+  val buttonFill = if (enabled) fill else disabledFill
+  val foreground = if (enabled) Color(0xFF141612) else if (spec.isLight) Color(0xFF555B52) else Color(0xFFE2E5E0)
   Row(
-    modifier = modifier.fillMaxWidth().height(54.dp).clip(shape).background(if (enabled) fill else spec.outline)
+    modifier = modifier.fillMaxWidth().height(54.dp)
+      .then(if (spec.style == KlyroVisualStyle.NEOBRUTALISM) Modifier.shadow(4.dp, shape, clip = false)
+        else if (spec.style == KlyroVisualStyle.SOFT_NEUMORPHISM) Modifier.shadow(spec.cardElevation, shape, clip = false) else Modifier)
+      .clip(shape).background(buttonFill)
       .then(if (spec.style == KlyroVisualStyle.NEOBRUTALISM) Modifier.border(2.dp, Color.Black, shape) else Modifier)
       .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 20.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
   ) {
     if (icon != null) {
-      Icon(icon, contentDescription = null, tint = Color(0xFF17201A))
+      Icon(icon, contentDescription = null, tint = foreground)
       Spacer(Modifier.width(9.dp))
     }
-    Text(text, color = Color(0xFF17201A), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+    Text(text, color = foreground, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
   }
 }
