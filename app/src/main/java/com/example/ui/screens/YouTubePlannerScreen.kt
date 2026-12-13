@@ -406,9 +406,26 @@ private fun YouTubeEmbeddedPreview(
     } else {
       """
         <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-        <style>html,body,#player{margin:0;width:100%;height:100%;background:#101014;overflow:hidden}</style></head>
-        <body><div id="player"></div><script>
-        var player; var playerReady=false; var fallbackSent=false;
+        <style>
+          html,body,#player{margin:0;width:100%;height:100%;background:#101014;overflow:hidden}
+          #poster{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:#101014;cursor:pointer}
+          #poster img{width:100%;height:100%;object-fit:cover}
+          #play{position:absolute;width:64px;height:64px;border:0;border-radius:50%;background:rgba(124,92,255,.96);color:white;font-size:28px;box-shadow:0 8px 28px rgba(0,0,0,.45)}
+          #posterText{position:absolute;left:12px;bottom:12px;padding:8px 11px;border-radius:8px;background:rgba(12,12,16,.88);color:#fff;font:700 11px Arial,sans-serif;letter-spacing:.6px}
+        </style></head>
+        <body><div id="player"></div>
+        <div id="poster" onclick="startPreview()">
+          <img src="https://i.ytimg.com/vi/$videoId/hqdefault.jpg" alt="Video thumbnail"
+            onerror="this.onerror=null;this.src='https://img.youtube.com/vi/$videoId/mqdefault.jpg';">
+          <button id="play" type="button" aria-label="Play preview">▶</button>
+          <div id="posterText">TAP TO PREVIEW</div>
+        </div>
+        <script>
+        var player; var playerReady=false; var fallbackSent=false; var pendingPlay=false;
+        function startPreview(){
+          pendingPlay=true;
+          if(playerReady && player){try{player.playVideo();}catch(error){failPreview(-4);}}
+        }
         function failPreview(code){
           if(fallbackSent)return; fallbackSent=true;
           try{KlyroBridge.onPlayerError(code);}catch(ignore){}
@@ -418,7 +435,10 @@ private fun YouTubeEmbeddedPreview(
             player=new YT.Player('player',{width:'100%',height:'100%',videoId:'$videoId',
               playerVars:{playsinline:1,controls:1,rel:0,fs:1,start:$start,end:$end,enablejsapi:1,origin:'https://www.youtube.com'},
               events:{
-                onReady:function(e){playerReady=true;},
+                onReady:function(e){playerReady=true;if(pendingPlay){e.target.playVideo();}},
+                onStateChange:function(e){
+                  if(e.data===1){var poster=document.getElementById('poster');if(poster){poster.style.display='none';}}
+                },
                 onError:function(e){failPreview(e.data); }
               }});
           } catch(error) { failPreview(-2); }
