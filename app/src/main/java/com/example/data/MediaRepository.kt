@@ -355,7 +355,7 @@ class MediaRepository(private val context: Context) {
 
             try {
                 transformer.start(editedMediaItem, outFile.absolutePath)
-            } catch (failure: Throwable) {
+            } catch (failure: Exception) {
                 finished = true
                 outFile.delete()
                 continuation.resumeWithException(failure)
