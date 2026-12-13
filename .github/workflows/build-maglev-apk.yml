@@ -1,0 +1,69 @@
+name: Build KLYRO with official Maglev engine
+
+on:
+  push:
+    branches: [integration/maglev-native-engine]
+  pull_request:
+    branches: [integration/maglev-native-engine]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout KLYRO and pinned Maglev source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Download official Maglev native libraries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p maglev-engine/src/main/jniLibs /tmp/maglev-native
+          fetch_abi() {
+            local artifact_id="$1"
+            local abi="$2"
+            local zip="/tmp/maglev-native/${abi}.zip"
+            local out="/tmp/maglev-native/${abi}"
+            curl --fail --location --retry 3 \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "https://api.github.com/repos/Kaos599/Maglev/actions/artifacts/${artifact_id}/zip" \
+              --output "${zip}"
+            mkdir -p "${out}" "maglev-engine/src/main/jniLibs/${abi}"
+            unzip -q -o "${zip}" -d "${out}"
+            local so
+            so="$(find "${out}" -type f -name libmaglev_core.so -print -quit)"
+            test -n "${so}"
+            cp "${so}" "maglev-engine/src/main/jniLibs/${abi}/libmaglev_core.so"
+            file "maglev-engine/src/main/jniLibs/${abi}/libmaglev_core.so"
+            readelf -h "maglev-engine/src/main/jniLibs/${abi}/libmaglev_core.so"
+            readelf -lW "maglev-engine/src/main/jniLibs/${abi}/libmaglev_core.so" |
+              awk '$1 == "LOAD" { count++; if ($NF != "0x4000") { print "Invalid ELF page alignment: " $NF; exit 1 } } END { if (count == 0) exit 1 }'
+            sha256sum "maglev-engine/src/main/jniLibs/${abi}/libmaglev_core.so"
+          }
+          fetch_abi 16628130115 arm64-v8a
+          fetch_abi 16627621679 armeabi-v7a
+          fetch_abi 16627886729 x86_64
+      - name: Compile Maglev and build KLYRO APK
+        run: ./gradlew --no-daemon :maglev-engine:compileDebugKotlin :app:assembleDebug --stacktrace
+      - name: Upload KLYRO debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: klyro-maglev-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

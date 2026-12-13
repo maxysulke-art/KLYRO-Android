@@ -27,6 +27,7 @@ enum class TaskProgressStatus {
   RUNNING,
   COMPLETED,
   CANCELLED,
+  FAILED,
 }
 
 data class RecentProject(
@@ -60,7 +61,7 @@ data class MaglevDownloaderState(
   val speedLabel: String = "0.0 MB/s",
   val etaLabel: String = "--",
   val downloadedLabel: String = "0 MB",
-  val statusMessage: String = "Ready to queue Maglev preview job",
+  val statusMessage: String = "Ready to download with Maglev",
 )
 
 data class Mp4ImporterState(

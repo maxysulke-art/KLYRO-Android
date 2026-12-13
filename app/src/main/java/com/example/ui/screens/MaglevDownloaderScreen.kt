@@ -59,7 +59,6 @@ import com.example.ui.components.KlyroSecondaryButton
 import com.example.ui.components.KlyroStudioCard
 import com.example.ui.components.KlyroTextField
 import com.example.ui.components.KlyroTopBar
-import com.example.ui.components.PrototypeNoticeBanner
 import com.example.ui.theme.KlyroCoral
 import com.example.ui.theme.KlyroMint
 import com.example.ui.theme.KlyroMonoFontFamily
@@ -92,7 +91,7 @@ fun MaglevDownloaderScreen(
     topBar = {
       KlyroTopBar(
         title = "Maglev Downloader",
-        subtitle = "STREAM EXTRACTION UI",
+        subtitle = "NATIVE VIDEO DOWNLOAD",
         onBack = onBack,
       )
     },
@@ -283,7 +282,7 @@ fun MaglevDownloaderScreen(
           KlyroPrimaryButton(
             text =
               when (state.status) {
-                TaskProgressStatus.RUNNING -> "Downloading Preview…"
+                TaskProgressStatus.RUNNING -> "Downloading…"
                 TaskProgressStatus.COMPLETED -> "Download Again"
                 else -> "Download (${state.selectedQuality.label})"
               },
@@ -317,16 +316,17 @@ fun MaglevDownloaderScreen(
                 Text(
                   text =
                     when (state.status) {
-                      TaskProgressStatus.RUNNING -> "Transferring Preview"
-                      TaskProgressStatus.COMPLETED -> "Preview Ready"
-                      TaskProgressStatus.CANCELLED -> "Transfer Cancelled"
+                      TaskProgressStatus.RUNNING -> "Downloading"
+                      TaskProgressStatus.COMPLETED -> "Download Complete"
+                      TaskProgressStatus.CANCELLED -> "Download Cancelled"
+                      TaskProgressStatus.FAILED -> "Download Failed"
                       TaskProgressStatus.IDLE -> ""
                     },
                   style = MaterialTheme.typography.titleMedium,
                   color =
                     when (state.status) {
                       TaskProgressStatus.COMPLETED -> KlyroMint
-                      TaskProgressStatus.CANCELLED -> KlyroCoral
+                      TaskProgressStatus.CANCELLED, TaskProgressStatus.FAILED -> KlyroCoral
                       else -> KlyroTextPrimary
                     },
                 )
@@ -348,7 +348,7 @@ fun MaglevDownloaderScreen(
               color =
                 when (state.status) {
                   TaskProgressStatus.COMPLETED -> KlyroMint
-                  TaskProgressStatus.CANCELLED -> KlyroCoral
+                  TaskProgressStatus.CANCELLED, TaskProgressStatus.FAILED -> KlyroCoral
                   else -> KlyroPurple
                 },
               trackColor = KlyroSurfaceHighest,
@@ -409,9 +409,6 @@ fun MaglevDownloaderScreen(
           }
         }
 
-        PrototypeNoticeBanner(
-          text = "Maglev Downloader simulates queue states and transfer telemetry. Actual media extraction requires a native Android downloader backend.",
-        )
       }
     }
   }

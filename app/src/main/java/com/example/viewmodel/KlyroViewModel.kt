@@ -3,6 +3,7 @@ package com.example.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
+import com.maglev.engine.MaglevEngineBridge
 import com.example.model.AspectRatioOption
 import com.example.model.ExportStage
 import com.example.model.ExportState
@@ -141,77 +142,129 @@ class KlyroViewModel : ViewModel() {
     _maglevState.update { it.copy(selectedQuality = quality) }
   }
 
+  private var maglevActiveJobId: String? = null
+  private var maglevActiveUrl: String? = null
+
   fun startMaglevDownload() {
-    if (_maglevState.value.urlInput.isBlank()) return
+    val current = _maglevState.value
+    val url = current.urlInput.trim()
+    if (url.isBlank()) return
+
     maglevJob?.cancel()
-    maglevJob =
-      viewModelScope.launch {
-        _maglevState.update {
-          it.copy(
-            status = TaskProgressStatus.RUNNING,
-            progress = 0.04f,
-            speedLabel = "14.2 MB/s",
-            etaLabel = "00:04",
-            downloadedLabel = "6.2 MB",
-            statusMessage = "Simulating Maglev stream handshake…",
-          )
+    maglevActiveUrl = url
+    maglevActiveJobId = null
+    maglevJob = viewModelScope.launch {
+      _maglevState.update {
+        it.copy(
+          status = TaskProgressStatus.RUNNING,
+          progress = 0f,
+          speedLabel = "0.0 MB/s",
+          etaLabel = "--",
+          downloadedLabel = "0 B",
+          statusMessage = "Starting the Maglev downloader…",
+        )
+      }
+
+      try {
+        val quality = when (current.selectedQuality) {
+          VideoQuality.UHD_4K -> "2160p"
+          VideoQuality.FHD_1080 -> "1080p"
+          VideoQuality.HD_720 -> "720p"
+          VideoQuality.AUDIO_M4A -> "audio"
         }
-        val steps = 25
-        for (i in 1..steps) {
-          delay(120L)
-          val pct = i / steps.toFloat()
-          val speed = (12.4f + (i % 5) * 1.3f)
-          val remainingSec = ((steps - i) * 0.12f).toInt().coerceAtLeast(1)
-          _maglevState.update { state ->
-            state.copy(
-              progress = pct,
-              speedLabel = "%.1f MB/s".format(speed),
-              etaLabel = "00:%02d".format(remainingSec),
-              downloadedLabel = "${(pct * 148).toInt()} MB",
-              statusMessage =
-                when {
-                  pct < 0.3f -> "Resolving ${state.selectedQuality.label} manifest…"
-                  pct < 0.8f -> "Downloading video & audio tracks (preview)…"
-                  else -> "Muxing container preview…"
-                },
+        val started = MaglevEngineBridge.start(url, quality)
+        if (started.error != null) {
+          _maglevState.update { it.copy(status = TaskProgressStatus.FAILED, statusMessage = started.error) }
+          return@launch
+        }
+        maglevActiveJobId = started.jobId
+
+        while (true) {
+          val snapshot = MaglevEngineBridge.poll(url, maglevActiveJobId)
+          val amount = if (snapshot.totalBytes != null) {
+            "${formatMaglevBytes(snapshot.downloadedBytes)} / ${formatMaglevBytes(snapshot.totalBytes)}"
+          } else {
+            formatMaglevBytes(snapshot.downloadedBytes)
+          }
+          _maglevState.update {
+            it.copy(
+              status = when {
+                snapshot.finished -> TaskProgressStatus.COMPLETED
+                snapshot.failed -> TaskProgressStatus.FAILED
+                else -> TaskProgressStatus.RUNNING
+              },
+              progress = snapshot.progress,
+              speedLabel = "%.2f MB/s".format(snapshot.speedBytesPerSecond / 1_048_576f),
+              etaLabel = formatMaglevEta(snapshot.etaSeconds, snapshot.finished),
+              downloadedLabel = amount,
+              statusMessage = snapshot.message,
             )
           }
+          if (snapshot.finished || snapshot.failed) break
+          delay(900L)
         }
-        _maglevState.update { state ->
-          state.copy(
-            status = TaskProgressStatus.COMPLETED,
-            progress = 1f,
-            speedLabel = "0.0 MB/s",
-            etaLabel = "Done",
-            downloadedLabel = state.selectedQuality.estimatedSize.removePrefix("~"),
-            statusMessage = "Preview download ready • Connect native Maglev engine for live files",
-          )
+      } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+      } catch (t: Throwable) {
+        _maglevState.update {
+          it.copy(status = TaskProgressStatus.FAILED, statusMessage = t.message ?: "Maglev download failed.")
         }
       }
+    }
   }
 
   fun cancelMaglevDownload() {
+    val url = maglevActiveUrl ?: _maglevState.value.urlInput
+    val id = maglevActiveJobId
     maglevJob?.cancel()
+    viewModelScope.launch { MaglevEngineBridge.cancel(url, id) }
     _maglevState.update {
       it.copy(
         status = TaskProgressStatus.CANCELLED,
-        progress = 0f,
         speedLabel = "0.0 MB/s",
         etaLabel = "--",
-        downloadedLabel = "0 MB",
-        statusMessage = "Download cancelled by user",
+        statusMessage = "Download cancelled.",
       )
     }
   }
 
   fun loadMaglevResultIntoEditor() {
-    _editorState.update {
-      LocalEditorState(
-        clipTitle = "Maglev_${_maglevState.value.selectedQuality.label.replace(" ", "_")}.mp4",
-        sourceDescription = "Maglev Preview • ${_maglevState.value.selectedQuality.spec}",
-        previewRes = R.drawable.img_preview_studio_desk_1797077794683,
-      )
+    val url = maglevActiveUrl ?: _maglevState.value.urlInput
+    viewModelScope.launch {
+      val file = MaglevEngineBridge.completedFile(url)
+      if (file == null) {
+        _maglevState.update { it.copy(statusMessage = "The downloaded file could not be opened.") }
+        return@launch
+      }
+      _editorState.update {
+        LocalEditorState(
+          clipTitle = file.name,
+          sourceDescription = "Downloaded by Maglev • ${_maglevState.value.selectedQuality.spec}",
+          pickedVideoUri = file.uri,
+          previewRes = R.drawable.img_preview_studio_desk_1797077794683,
+        )
+      }
     }
+  }
+
+  private fun formatMaglevBytes(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val units = arrayOf("KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var unit = -1
+    do {
+      value /= 1024.0
+      unit++
+    } while (value >= 1024.0 && unit < units.lastIndex)
+    return "%.1f %s".format(value, units[unit])
+  }
+
+  private fun formatMaglevEta(seconds: Long, finished: Boolean): String {
+    if (finished) return "Done"
+    if (seconds < 0L) return "--"
+    val safe = seconds.coerceAtMost(99L * 3600L + 59L * 60L + 59L)
+    return if (safe >= 3600L) "%d:%02d:%02d".format(safe / 3600L, (safe % 3600L) / 60L, safe % 60L)
+    else "%02d:%02d".format(safe / 60L, safe % 60L)
   }
 
   // --- MP4 Importer ---

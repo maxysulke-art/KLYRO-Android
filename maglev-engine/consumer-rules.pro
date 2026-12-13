@@ -1,0 +1,2 @@
+-keep class com.maglev.engine.NativeCore { *; }
+-keepclasseswithmembernames class * { native <methods>; }
