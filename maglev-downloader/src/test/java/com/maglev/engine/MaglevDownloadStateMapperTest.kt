@@ -15,7 +15,7 @@ class MaglevDownloadStateMapperTest {
             "dl-1", folder, "video.mp4",
         )
         assertTrue(state is MaglevDownloadState.Waiting)
-        assertEquals(0.05f, (state as MaglevDownloadState.Waiting).progress)
+        assertEquals(0.05f, (state as MaglevDownloadState.Waiting).progress, 0.0001f)
     }
 
     @Test
@@ -27,7 +27,7 @@ class MaglevDownloadStateMapperTest {
         assertTrue(state is MaglevDownloadState.Paused)
         state as MaglevDownloadState.Paused
         assertEquals("wifi_only", state.reason)
-        assertEquals(0.05f, state.progress)
+        assertEquals(0.05f, state.progress, 0.0001f)
     }
 
     @Test
