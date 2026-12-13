@@ -7,6 +7,8 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.CookieManager
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import androidx.compose.ui.viewinterop.AndroidView
 
 
@@ -42,6 +44,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,6 +66,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 import com.example.model.SampleKlyroCatalog
 import com.example.model.YouTubePlannerState
@@ -191,28 +196,87 @@ fun YouTubePlannerScreen(
 
           Spacer(modifier = Modifier.height(14.dp))
 
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          val sliderStart = parsedStart.coerceIn(0, 3599)
+          val sliderEnd = parsedEnd.coerceIn(sliderStart + 1, 3600)
+          Column(
+            modifier = Modifier.fillMaxWidth().testTag("planner_range_slider"),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            KlyroTextField(
-              value = state.startTimestamp,
-              onValueChange = onStartChange,
-              label = "Start (mm:ss)",
-              placeholder = "00:18",
-              leadingIcon = Icons.Rounded.Schedule,
-              isMonospace = true,
-              modifier = Modifier.weight(1f).testTag("planner_start_input"),
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "SELECT CLIP RANGE",
+                style = MaterialTheme.typography.labelSmall,
+                color = KlyroTextSecondary,
+                fontWeight = FontWeight.SemiBold,
+              )
+              Text(
+                text = "${formatPlannerTime(sliderEnd - sliderStart)} SELECTED",
+                style = MaterialTheme.typography.labelSmall,
+                color = KlyroMint,
+                fontWeight = FontWeight.Bold,
+              )
+            }
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Surface(
+                modifier = Modifier.weight(1f),
+                color = KlyroPurpleContainer,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, KlyroPurple.copy(alpha = 0.28f)),
+              ) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                  Text("START", style = MaterialTheme.typography.labelSmall, color = KlyroTextSecondary)
+                  Text(formatPlannerTime(sliderStart), fontFamily = KlyroMonoFontFamily,
+                    style = MaterialTheme.typography.titleMedium, color = KlyroTextPrimary,
+                    fontWeight = FontWeight.Bold)
+                }
+              }
+              Surface(
+                modifier = Modifier.weight(1f),
+                color = KlyroPurpleContainer,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, KlyroPurple.copy(alpha = 0.28f)),
+              ) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                  Text("END", style = MaterialTheme.typography.labelSmall, color = KlyroTextSecondary)
+                  Text(formatPlannerTime(sliderEnd), fontFamily = KlyroMonoFontFamily,
+                    style = MaterialTheme.typography.titleMedium, color = KlyroTextPrimary,
+                    fontWeight = FontWeight.Bold)
+                }
+              }
+            }
+            RangeSlider(
+              value = sliderStart.toFloat()..sliderEnd.toFloat(),
+              onValueChange = { range ->
+                val nextStart = range.start.roundToInt().coerceIn(0, 3599)
+                val nextEnd = range.endInclusive.roundToInt().coerceIn(nextStart + 1, 3600)
+                onStartChange(formatPlannerTime(nextStart))
+                onEndChange(formatPlannerTime(nextEnd))
+              },
+              valueRange = 0f..3600f,
+              steps = 0,
+              colors = SliderDefaults.colors(
+                thumbColor = KlyroPurpleSoft,
+                activeTrackColor = KlyroPurple,
+                inactiveTrackColor = KlyroOutline,
+                activeTickColor = KlyroPurpleSoft,
+                inactiveTickColor = KlyroOutline,
+              ),
+              modifier = Modifier.fillMaxWidth().testTag("planner_time_range"),
             )
-            KlyroTextField(
-              value = state.endTimestamp,
-              onValueChange = onEndChange,
-              label = "End (mm:ss)",
-              placeholder = "00:54",
-              leadingIcon = Icons.Rounded.Schedule,
-              isMonospace = true,
-              modifier = Modifier.weight(1f).testTag("planner_end_input"),
-            )
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text("00:00", style = MaterialTheme.typography.labelSmall, color = KlyroTextMuted)
+              Text("60:00", style = MaterialTheme.typography.labelSmall, color = KlyroTextMuted)
+            }
           }
 
           if (state.errorMessage != null) {
@@ -316,6 +380,11 @@ fun YouTubePlannerScreen(
 
 
 
+private fun formatPlannerTime(totalSeconds: Int): String {
+  val safeSeconds = totalSeconds.coerceAtLeast(0)
+  return "%02d:%02d".format(safeSeconds / 60, safeSeconds % 60)
+}
+
 @Composable
 private fun YouTubeEmbeddedPreview(
   videoId: String?,
@@ -337,20 +406,28 @@ private fun YouTubeEmbeddedPreview(
     } else {
       """
         <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-        <style>html,body,#player{margin:0;width:100%;height:100%;background:#000;overflow:hidden}</style></head>
+        <style>html,body,#player{margin:0;width:100%;height:100%;background:#101014;overflow:hidden}</style></head>
         <body><div id="player"></div><script>
-        var player; var playerReady=false;
-        function onYouTubeIframeAPIReady(){
-          player=new YT.Player('player',{width:'100%',height:'100%',videoId:'$videoId',
-            playerVars:{playsinline:1,controls:1,rel:0,fs:1,start:$start,end:$end,enablejsapi:1,origin:'https://www.youtube.com'},
-            events:{
-              onReady:function(e){playerReady=true;e.target.seekTo($start,true);},
-              onError:function(e){try{KlyroBridge.onPlayerError(e.data);}catch(ignore){}}
-            }});
+        var player; var playerReady=false; var fallbackSent=false;
+        function failPreview(code){
+          if(fallbackSent)return; fallbackSent=true;
+          try{KlyroBridge.onPlayerError(code);}catch(ignore){}
         }
-        var tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';
+        function onYouTubeIframeAPIReady(){
+          try {
+            player=new YT.Player('player',{width:'100%',height:'100%',videoId:'$videoId',
+              playerVars:{playsinline:1,controls:1,rel:0,fs:1,start:$start,end:$end,enablejsapi:1,origin:'https://www.youtube.com'},
+              events:{
+                onReady:function(e){playerReady=true;},
+                onError:function(e){failPreview(e.data); }
+              }});
+          } catch(error) { failPreview(-2); }
+        }
+        var tag=document.createElement('script');
+        tag.src='https://www.youtube.com/iframe_api';
+        tag.onerror=function(){failPreview(-3);};
         document.head.appendChild(tag);
-        setTimeout(function(){if(!playerReady){try{KlyroBridge.onPlayerError(-1);}catch(ignore){}}},12000);
+        setTimeout(function(){if(!playerReady){failPreview(-1);}},9000);
         </script></body></html>
       """.trimIndent()
     }
@@ -360,11 +437,14 @@ private fun YouTubeEmbeddedPreview(
       <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
       <style>
         html,body{margin:0;width:100%;height:100%;background:#101014;color:#fff;font-family:Arial,sans-serif}
-        .frame{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+        .frame{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#101014}
         img{width:100%;height:100%;object-fit:contain}
-        .label{position:absolute;left:12px;bottom:12px;background:rgba(12,12,16,.88);padding:9px 12px;border-radius:7px;font-size:12px;font-weight:700;letter-spacing:.5px}
+        .label{position:absolute;left:12px;bottom:12px;background:rgba(12,12,16,.9);padding:9px 12px;border-radius:7px;font-size:12px;font-weight:700;letter-spacing:.5px}
+        .missing{display:none;color:#a7a7b2;font-size:13px;font-weight:600}
       </style></head><body><div class="frame">
-      <img src="https://img.youtube.com/vi/$videoId/hqdefault.jpg" alt="YouTube thumbnail">
+      <img id="thumb" src="https://i.ytimg.com/vi/$videoId/hqdefault.jpg" alt="YouTube thumbnail"
+        onerror="if(this.dataset.retry!=='1'){this.dataset.retry='1';this.src='https://img.youtube.com/vi/$videoId/mqdefault.jpg';}else{this.style.display='none';document.getElementById('missing').style.display='block';}">
+      <div id="missing" class="missing">THUMBNAIL UNAVAILABLE</div>
       <div class="label">PREVIEW ISN'T AVAILABLE</div></div></body></html>
     """.trimIndent()
   }
@@ -378,21 +458,42 @@ private fun YouTubeEmbeddedPreview(
       .clip(RoundedCornerShape(14.dp))
       .testTag("planner_video_preview"),
     factory = { ctx ->
+      val showFallback: () -> Unit = {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+          unavailable.value = true
+        }
+      }
       WebView(ctx).apply {
-        setBackgroundColor(android.graphics.Color.BLACK)
+        setBackgroundColor(android.graphics.Color.rgb(16, 16, 20))
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.mediaPlaybackRequiresUserGesture = true
         settings.javaScriptCanOpenWindowsAutomatically = false
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-        webViewClient = WebViewClient()
+        webViewClient = object : WebViewClient() {
+          override fun onReceivedError(
+            view: WebView?,
+            request: WebResourceRequest?,
+            error: WebResourceError?,
+          ) {
+            if (request?.isForMainFrame == true) showFallback()
+          }
+
+          override fun onReceivedHttpError(
+            view: WebView?,
+            request: WebResourceRequest?,
+            errorResponse: android.webkit.WebResourceResponse?,
+          ) {
+            if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 200) >= 400) {
+              showFallback()
+            }
+          }
+        }
         webChromeClient = WebChromeClient()
         addJavascriptInterface(object {
           @JavascriptInterface
           fun onPlayerError(errorCode: Int) {
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-              unavailable.value = true
-            }
+            showFallback()
           }
         }, "KlyroBridge")
         tag = html
@@ -402,7 +503,7 @@ private fun YouTubeEmbeddedPreview(
     update = { webView ->
       if (webView.tag != html) {
         webView.tag = html
-        webView.loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null)
+        webView.loadDataWithBaseURL("https://www.youtube.com/", html, "text/html", "UTF-8", null)
       }
     },
   )
