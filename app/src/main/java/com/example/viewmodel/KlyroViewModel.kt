@@ -13,6 +13,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import android.content.Intent
 import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
 import android.net.Uri
 import androidx.media3.common.util.UnstableApi
 import com.example.media.Media3VideoEditorEngine
@@ -46,6 +47,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.isActive
+import kotlin.coroutines.resume
 import java.util.UUID
 
 /**
@@ -155,19 +159,38 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "KLYRO")
         folder.listFiles()?.filter { it.isFile && it.extension.lowercase() in setOf("mp4", "mkv", "webm", "mov", "m4v", "3gp") }
           ?.sortedByDescending { it.lastModified() }?.forEach { file ->
+            val mime = when (file.extension.lowercase()) {
+              "mkv" -> "video/x-matroska"
+              "webm" -> "video/webm"
+              "mov" -> "video/quicktime"
+              "3gp" -> "video/3gpp"
+              else -> "video/mp4"
+            }
+            val mediaUri = suspendCancellableCoroutine<Uri?> { continuation ->
+              MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf(mime)) { _, scannedUri ->
+                if (continuation.isActive) continuation.resume(scannedUri)
+              }
+            } ?: return@forEach
             val retriever = MediaMetadataRetriever()
             val metadata = try {
-              retriever.setDataSource(file.absolutePath)
+              retriever.setDataSource(context, mediaUri)
               val duration = ((retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000L).toInt()
               val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
               val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
               Triple(duration, width, height)
             } catch (_: Exception) { Triple(0, 0, 0) } finally { retriever.release() }
-            val ratio = when { metadata.second == 0 || metadata.third == 0 -> AspectRatioOption.ORIGINAL; metadata.second == metadata.third -> AspectRatioOption.SQUARE_1_1; metadata.second > metadata.third -> AspectRatioOption.LANDSCAPE_16_9; else -> AspectRatioOption.PORTRAIT_9_16 }
-            found.add(RecentProject(Uri.fromFile(file).toString(), file.name, "Movies/KLYRO", metadata.first,
+            val ratio = when {
+              metadata.second == 0 || metadata.third == 0 -> AspectRatioOption.ORIGINAL
+              metadata.second == metadata.third -> AspectRatioOption.SQUARE_1_1
+              metadata.second > metadata.third -> AspectRatioOption.LANDSCAPE_16_9
+              else -> AspectRatioOption.PORTRAIT_9_16
+            }
+            found.add(RecentProject(
+              mediaUri.toString(), file.name, "Movies/KLYRO", metadata.first,
               if (metadata.second > 0 && metadata.third > 0) "${metadata.second}×${metadata.third}" else "Video",
               ratio, SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(file.lastModified())), 0,
-              String.format(Locale.US, "%.1f MB", file.length() / 1048576.0)))
+              String.format(Locale.US, "%.1f MB", file.length() / 1048576.0),
+            ))
           }
       }
       _recentProjects.value = found.distinctBy { it.id }
