@@ -51,17 +51,22 @@ class MediaRepository(private val context: Context) {
         try {
             while (redirects < 5) {
                 val url = URL(currentUrl)
+                if (!url.protocol.equals("https", ignoreCase = true)) {
+                    throw IOException("The MP4 link must remain on a secure HTTPS connection.")
+                }
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     instanceFollowRedirects = false
                     connectTimeout = 15_000
                     readTimeout = 30_000
                     requestMethod = "GET"
-                    setRequestProperty("User-Agent", "TJRClipStudio/1.0 (Android)")
+                    setRequestProperty("User-Agent", "KLYRO/1.0 (Android)")
                 }
+                connection = conn
                 val code = conn.responseCode
                 if (code in 300..399) {
                     val location = conn.getHeaderField("Location")
                     conn.disconnect()
+                    connection = null
                     if (location.isNullOrBlank()) {
                         throw IOException("Redirect without location header (HTTP $code)")
                     }
@@ -69,7 +74,6 @@ class MediaRepository(private val context: Context) {
                     redirects++
                     continue
                 }
-                connection = conn
                 break
             }
 
@@ -89,32 +93,33 @@ class MediaRepository(private val context: Context) {
 
             val totalBytes = conn.contentLengthLong
             val outFile = File(context.cacheDir, "authorized_${System.currentTimeMillis()}.mp4")
-            conn.inputStream.use { input ->
-                FileOutputStream(outFile).use { output ->
-                    val buffer = ByteArray(16 * 1024)
-                    var downloaded = 0L
-                    while (true) {
-                        if (!isActive) {
-                            outFile.delete()
-                            throw IOException("Download cancelled.")
+            var completed = false
+            try {
+                conn.inputStream.use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        var downloaded = 0L
+                        while (true) {
+                            if (!isActive) throw CancellationException("MP4 download cancelled.")
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            if (totalBytes > 0) {
+                                onProgress((downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
+                            } else {
+                                onProgress(null)
+                            }
                         }
-                        val read = input.read(buffer)
-                        if (read == -1) break
-                        output.write(buffer, 0, read)
-                        downloaded += read
-                        if (totalBytes > 0) {
-                            onProgress((downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
-                        } else {
-                            onProgress(null)
-                        }
+                        output.fd.sync()
                     }
                 }
+                if (outFile.length() == 0L) throw IOException("Downloaded file is empty.")
+                completed = true
+                outFile
+            } finally {
+                if (!completed) outFile.delete()
             }
-            if (outFile.length() == 0L) {
-                outFile.delete()
-                throw IOException("Downloaded file is empty.")
-            }
-            outFile
         } finally {
             connection?.disconnect()
         }
