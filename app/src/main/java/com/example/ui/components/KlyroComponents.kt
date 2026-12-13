@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -34,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -341,17 +343,16 @@ fun KlyroTextField(
       } else {
         MaterialTheme.typography.bodyLarge.copy(color = KlyroTextPrimary)
       },
-    shape = RoundedCornerShape(14.dp),
-    colors =
-      OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = KlyroPurple,
-        unfocusedBorderColor = KlyroOutline,
-        focusedContainerColor = KlyroVoid.copy(alpha = 0.65f),
-        unfocusedContainerColor = KlyroVoid.copy(alpha = 0.45f),
-        focusedLabelColor = KlyroPurpleSoft,
-        unfocusedLabelColor = KlyroTextSecondary,
-        cursorColor = KlyroPurple,
-      ),
+    shape = RoundedCornerShape(com.example.ui.theme.LocalKlyroThemeSpec.current.cornerRadius * 0.65f),
+    colors = OutlinedTextFieldDefaults.colors(
+      focusedBorderColor = MaterialTheme.colorScheme.primary,
+      unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+      focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+      unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+      focusedLabelColor = MaterialTheme.colorScheme.primary,
+      unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+      cursorColor = MaterialTheme.colorScheme.primary,
+    ),
     modifier = modifier.fillMaxWidth(),
   )
 }
@@ -416,5 +417,198 @@ fun KlyroSecondaryButton(
       Spacer(modifier = Modifier.width(8.dp))
     }
     Text(text = text, style = MaterialTheme.typography.labelLarge)
+  }
+}
+
+/** Adaptive card surface driven by the active structural theme. */
+@Composable
+fun KlyroCard(
+  modifier: Modifier = Modifier,
+  contentPadding: PaddingValues? = null,
+  onClick: (() -> Unit)? = null,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  val spec = com.example.ui.theme.LocalKlyroThemeSpec.current
+  val shape = RoundedCornerShape(spec.cornerRadius)
+  val elevated = modifier
+    .then(if (spec.secondaryShadowElevation > 0.dp) Modifier.shadow(spec.secondaryShadowElevation, shape, clip = false) else Modifier)
+    .then(if (spec.shadowElevation > 0.dp) Modifier.shadow(spec.shadowElevation, shape, clip = false) else Modifier)
+  Surface(
+    onClick = onClick ?: {},
+    enabled = onClick != null,
+    modifier = elevated.fillMaxWidth(),
+    shape = shape,
+    color = spec.surface.copy(alpha = spec.surfaceAlpha),
+    contentColor = MaterialTheme.colorScheme.onSurface,
+    border = if (spec.borderWidth > 0.dp) BorderStroke(spec.borderWidth, spec.outline) else null,
+    tonalElevation = spec.cardElevation,
+    shadowElevation = spec.cardElevation,
+  ) {
+    Column(
+      Modifier.background(
+        when (spec.surfaceTreatment) {
+          com.example.ui.theme.KlyroSurfaceTreatment.GLASS,
+          com.example.ui.theme.KlyroSurfaceTreatment.AURORA,
+          com.example.ui.theme.KlyroSurfaceTreatment.NEON -> Brush.linearGradient(listOf(spec.gradientStart, spec.gradientEnd))
+          com.example.ui.theme.KlyroSurfaceTreatment.SOFT_DEPTH,
+          com.example.ui.theme.KlyroSurfaceTreatment.CLAY,
+          com.example.ui.theme.KlyroSurfaceTreatment.MATERIAL -> Brush.verticalGradient(listOf(spec.gradientStart, spec.gradientEnd))
+          else -> Brush.verticalGradient(listOf(spec.surface, spec.elevatedSurface))
+        }
+      ).padding(contentPadding ?: PaddingValues(spec.cardPadding)),
+      content = content,
+    )
+  }
+}
+
+@Composable
+fun KlyroButton(
+  text: String,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  icon: ImageVector? = null,
+  enabled: Boolean = true,
+  outlined: Boolean = false,
+) {
+  val spec = com.example.ui.theme.LocalKlyroThemeSpec.current
+  val shape = RoundedCornerShape(spec.cornerRadius * .72f)
+  if (outlined) {
+    OutlinedButton(
+      onClick = onClick, enabled = enabled, modifier = modifier.height(50.dp), shape = shape,
+      border = BorderStroke(spec.borderWidth.coerceAtLeast(1.dp), spec.outline),
+      colors = ButtonDefaults.outlinedButtonColors(containerColor = spec.surface, contentColor = spec.accent),
+      contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+    ) {
+      if (icon != null) { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
+      Text(text, fontWeight = spec.typographyWeight)
+    }
+  } else {
+    Button(
+      onClick = onClick, enabled = enabled, modifier = modifier.height(52.dp), shape = shape,
+      colors = ButtonDefaults.buttonColors(
+        containerColor = spec.accent,
+        contentColor = if (spec.isLight) Color.White else Color(0xFF101017),
+        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+      ),
+      contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+    ) {
+      if (icon != null) { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
+      Text(text, fontWeight = spec.typographyWeight)
+    }
+  }
+}
+
+@Composable
+fun KlyroSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
+  val spec = com.example.ui.theme.LocalKlyroThemeSpec.current
+  androidx.compose.material3.Switch(
+    checked = checked, onCheckedChange = onCheckedChange, enabled = enabled, modifier = modifier,
+    colors = androidx.compose.material3.SwitchDefaults.colors(
+      checkedThumbColor = Color.White, checkedTrackColor = spec.accent, checkedBorderColor = spec.accent,
+      uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+      uncheckedTrackColor = spec.surface, uncheckedBorderColor = spec.outline,
+    ),
+  )
+}
+
+@Composable
+fun KlyroDropdown(
+  selected: String, options: List<String>, onSelected: (String) -> Unit,
+  modifier: Modifier = Modifier, label: String? = null, enabled: Boolean = true,
+) {
+  val spec = com.example.ui.theme.LocalKlyroThemeSpec.current
+  val expanded = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+  Box(modifier = modifier) {
+    OutlinedButton(
+      onClick = { expanded.value = true }, enabled = enabled,
+      shape = RoundedCornerShape(spec.cornerRadius * .65f),
+      border = BorderStroke(spec.borderWidth.coerceAtLeast(1.dp), spec.outline),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (!label.isNullOrBlank()) Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(selected, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+      }
+      Icon(Icons.Rounded.ExpandMore, contentDescription = "Show options", tint = spec.accent)
+    }
+    androidx.compose.material3.DropdownMenu(
+      expanded = expanded.value, onDismissRequest = { expanded.value = false },
+      modifier = Modifier.background(MaterialTheme.colorScheme.surface),
+    ) {
+      options.forEach { option ->
+        androidx.compose.material3.DropdownMenuItem(
+          text = { Text(option) },
+          onClick = { expanded.value = false; onSelected(option) },
+        )
+      }
+    }
+  }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun KlyroBottomSheet(
+  visible: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  if (!visible) return
+  val spec = com.example.ui.theme.LocalKlyroThemeSpec.current
+  androidx.compose.material3.ModalBottomSheet(
+    onDismissRequest = onDismiss, modifier = modifier,
+    shape = RoundedCornerShape(topStart = spec.cornerRadius, topEnd = spec.cornerRadius),
+    containerColor = spec.surface, contentColor = MaterialTheme.colorScheme.onSurface,
+    scrimColor = Color.Black.copy(alpha = .56f),
+  ) {
+    Column(
+      Modifier.fillMaxWidth().padding(horizontal = spec.cardPadding, vertical = 12.dp),
+      verticalArrangement = Arrangement.spacedBy(spec.componentSpacing), content = content,
+    )
+  }
+}
+
+@Composable
+fun KlyroDialog(
+  visible: Boolean, title: String, message: String,
+  confirmText: String = "Continue", dismissText: String = "Cancel",
+  onConfirm: () -> Unit, onDismiss: () -> Unit,
+) {
+  if (!visible) return
+  val spec = com.example.ui.theme.LocalKlyroThemeSpec.current
+  androidx.compose.material3.AlertDialog(
+    onDismissRequest = onDismiss, shape = RoundedCornerShape(spec.cornerRadius),
+    containerColor = spec.surface,
+    title = { Text(title, fontWeight = spec.typographyWeight) },
+    text = { Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+    confirmButton = { TextButton(onClick = onConfirm) { Text(confirmText, color = spec.accent) } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(dismissText) } },
+  )
+}
+
+@Composable
+fun KlyroProgressBar(progress: Float, modifier: Modifier = Modifier, showLabel: Boolean = false) {
+  val spec = com.example.ui.theme.LocalKlyroThemeSpec.current
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (showLabel) Text("${(progress.coerceIn(0f, 1f) * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    androidx.compose.material3.LinearProgressIndicator(
+      progress = progress.coerceIn(0f, 1f),
+      modifier = Modifier.fillMaxWidth().height(if (spec.density == com.example.ui.theme.KlyroCardDensity.COMPACT) 4.dp else 6.dp).clip(RoundedCornerShape(50)),
+      color = spec.accent, trackColor = spec.outline.copy(alpha = .32f),
+    )
+  }
+}
+
+@Composable
+fun KlyroSectionHeader(
+  title: String, subtitle: String? = null, modifier: Modifier = Modifier,
+  trailingContent: (@Composable () -> Unit)? = null,
+) {
+  val spec = com.example.ui.theme.LocalKlyroThemeSpec.current
+  Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+      Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = spec.typographyWeight)
+      if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (trailingContent != null) trailingContent()
   }
 }
