@@ -30,6 +30,7 @@ import com.example.model.SampleKlyroCatalog
 import com.example.model.TaskProgressStatus
 import com.example.model.YouTubePlannerState
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -435,6 +436,13 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
                   downloadedLabel = "%.1f MB".format(Locale.US, clip.fileSizeBytes / 1_000_000f),
                   statusMessage = "Selected clip ready. Open it in the editor or export it.") }
                 loadLocalVideo(clipUri, clip.fileName)
+              } catch (_: TimeoutCancellationException) {
+                latestImportedUri = sourceUri
+                _maglevState.update { it.copy(status = TaskProgressStatus.COMPLETED, progress = 1f,
+                  isClipProcessing = false, speedLabel = "0 MB/s", etaLabel = "Source downloaded",
+                  downloadedLabel = "%.1f MB".format(Locale.US, item.file.length() / 1_000_000f),
+                  statusMessage = "Clip extraction timed out. The original is available in the editor.") }
+                loadLocalVideo(sourceUri, item.fileName)
               } catch (cancelled: CancellationException) {
                 throw cancelled
               } catch (error: Exception) {
@@ -742,6 +750,9 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
           fileName = outputName, targetPath = "Movies/KLYRO/" + outputName,
           resolutionSummary = "${minOf(result.width, result.height)}p • ${result.width}×${result.height}",
           exportedFilePath = result.file.absolutePath) }
+      } catch (_: TimeoutCancellationException) {
+        _exportState.update { it.copy(stage = ExportStage.CANCELLED, progress = 0f,
+          savedToMoviesFolder = false) }
       } catch (cancelled: CancellationException) {
         throw cancelled
       } catch (error: Exception) {
