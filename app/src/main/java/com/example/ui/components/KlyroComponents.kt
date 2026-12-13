@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -112,6 +113,7 @@ fun KlyroTopBar(
   onBack: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
   trailingBadgeText: String = "UI PROTOTYPE",
+  onSettings: (() -> Unit)? = null,
 ) {
   Column(
     modifier =
@@ -196,27 +198,24 @@ fun KlyroTopBar(
 
       Spacer(modifier = Modifier.width(8.dp))
 
-      Surface(
-        shape = RoundedCornerShape(50),
-        color = KlyroPurpleContainer.copy(alpha = 0.7f),
-        border = BorderStroke(1.dp, KlyroPurple.copy(alpha = 0.35f)),
-      ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+      if (onSettings != null) {
+        IconButton(
+          onClick = onSettings,
+          modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
-          Box(
-            modifier =
-              Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(KlyroPurple)
-          )
-          Spacer(modifier = Modifier.width(6.dp))
+          Icon(imageVector = Icons.Rounded.Tune, contentDescription = "Customize appearance", tint = MaterialTheme.colorScheme.primary)
+        }
+      } else {
+        Surface(
+          shape = RoundedCornerShape(50),
+          color = MaterialTheme.colorScheme.primaryContainer,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
           Text(
             text = trailingBadgeText,
             style = MaterialTheme.typography.labelSmall,
-            color = KlyroPurpleSoft,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
           )
         }
       }
