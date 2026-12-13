@@ -1,5 +1,3 @@
-@file:OptIn(androidx.media3.common.util.UnstableApi::class)
-
 package com.maglev.engine.storage
 
 import android.content.Context
@@ -41,6 +39,7 @@ import java.nio.ByteBuffer
  * join take over a minute. So when the save folder is shared storage and there is room, the join is written in the
  * app's own storage first and then copied over in large sequential writes, which that layer handles quickly.
  */
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 object StreamMuxer {
     /** A failure with a message that is safe to hand to Rust (no paths, no links). */
     class MuxException(message: String) : Exception(message)
