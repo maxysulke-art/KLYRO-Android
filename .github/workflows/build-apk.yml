@@ -110,6 +110,9 @@ jobs:
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest :maglev-downloader:testDebugUnitTest
 
+      - name: Run Android lint checks
+        run: ./gradlew :app:lintDebug :maglev-downloader:lintDebug
+
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug
 
