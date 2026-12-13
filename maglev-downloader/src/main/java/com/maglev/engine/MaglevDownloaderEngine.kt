@@ -9,6 +9,7 @@ import com.maglev.engine.videosites.MaglevVideoExtractor
 import com.maglev.engine.videosites.VideoSiteInfo
 import com.maglev.engine.videosites.VideoStreams
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.io.File
 
 /**
@@ -78,6 +80,7 @@ sealed interface MaglevDownloadState {
 object MaglevDownloaderEngine {
     private const val TAG = "MaglevDownloaderEngine"
     private const val POLL_INTERVAL_MS = 250L
+    private const val FORMAT_LOOKUP_TIMEOUT_MS = 120_000L
     private const val DEFAULT_SEGMENTS = 8
     private const val DEFAULT_STREAM_CHUNKS = 6
     private const val REASON_STARTUP = "startup"
@@ -112,7 +115,9 @@ object MaglevDownloaderEngine {
     suspend fun fetchFormats(context: Context, url: String): Result<MaglevMediaInfo> =
         withContext(Dispatchers.IO) {
             try {
-                val info = MaglevVideoExtractor.resolve(context.applicationContext, url)
+                val info = withTimeout(FORMAT_LOOKUP_TIMEOUT_MS) {
+                    MaglevVideoExtractor.resolve(context.applicationContext, url)
+                }
                 val mappedOptions = info.options.map { opt ->
                     val kindTag = when {
                         opt.audioOnly -> "Audio (${opt.ext})"
@@ -146,6 +151,8 @@ object MaglevDownloaderEngine {
                 )
             } catch (e: MaglevVideoException) {
                 Result.failure(e)
+            } catch (_: TimeoutCancellationException) {
+                Result.failure(MaglevVideoException("LOOKUP_TIMEOUT", "Format lookup took too long. Check the connection and try again."))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (t: Throwable) {
