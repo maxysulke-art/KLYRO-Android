@@ -174,6 +174,10 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun sendClipToMaglev() {
+    if (_maglevState.value.status == TaskProgressStatus.RUNNING || _maglevState.value.isResolvingFormats) {
+      _plannerState.update { it.copy(errorMessage = "Finish or cancel the current Maglev task before changing the clip source.") }
+      return
+    }
     val planner = _plannerState.value
     val start = SampleKlyroCatalog.parseTimestampToSeconds(planner.startTimestamp)
     val end = SampleKlyroCatalog.parseTimestampToSeconds(planner.endTimestamp)
@@ -213,6 +217,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   // --- Maglev Downloader ---
 
   fun prepareFullVideoDownload() {
+    if (_maglevState.value.status == TaskProgressStatus.RUNNING || _maglevState.value.isResolvingFormats) return
     pendingClipStartSeconds = null
     pendingClipEndSeconds = null
     formatRequestSequence++
@@ -228,6 +233,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun updateMaglevUrl(url: String) {
+    if (_maglevState.value.status == TaskProgressStatus.RUNNING || _maglevState.value.isResolvingFormats) return
     if (url.trim() != resolvedMaglevUrl) {
       formatRequestSequence++
       pendingClipStartSeconds = null
@@ -277,7 +283,12 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
       _maglevState.update { it.copy(isResolvingFormats = true, availableQualities = emptyList(), statusMessage = "Reading source formats from Maglev…") }
       val result = MaglevDownloaderEngine.fetchFormats(getApplication(), url)
       val info = result.getOrElse { error ->
-        _maglevState.update { it.copy(isResolvingFormats = false, statusMessage = "Could not fetch formats: " + (error.message ?: "Unknown error")) }
+        if (requestId == formatRequestSequence &&
+          requestedClipStart == pendingClipStartSeconds &&
+          requestedClipEnd == pendingClipEndSeconds
+        ) {
+          _maglevState.update { it.copy(isResolvingFormats = false, statusMessage = "Could not fetch formats: " + (error.message ?: "Unknown error")) }
+        }
         return@launch
       }
       if (requestId != formatRequestSequence || requestedClipStart != pendingClipStartSeconds || requestedClipEnd != pendingClipEndSeconds) return@launch
@@ -311,15 +322,19 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
       return
     }
     maglevJob?.cancel()
+    val requestId = ++formatRequestSequence
     maglevJob = viewModelScope.launch {
       var info = resolvedMaglevInfo
       if (info == null || resolvedMaglevUrl != url) {
         _maglevState.update { it.copy(isResolvingFormats = true, statusMessage = "Checking source formats before download…") }
         val result = MaglevDownloaderEngine.fetchFormats(getApplication(), url)
         info = result.getOrElse { error ->
-          _maglevState.update { it.copy(isResolvingFormats = false, statusMessage = "Could not fetch formats: " + (error.message ?: "Unknown error")) }
+          if (requestId == formatRequestSequence && _maglevState.value.urlInput.trim() == url) {
+            _maglevState.update { it.copy(isResolvingFormats = false, statusMessage = "Could not fetch formats: " + (error.message ?: "Unknown error")) }
+          }
           return@launch
         }
+        if (requestId != formatRequestSequence || _maglevState.value.urlInput.trim() != url) return@launch
         resolvedMaglevInfo = info
         resolvedMaglevUrl = url
         val options = info.options.filter { !it.audioOnly && it.height != null }
