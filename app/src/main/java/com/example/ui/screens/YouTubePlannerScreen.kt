@@ -65,25 +65,26 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.SampleKlyroCatalog
 import com.example.model.YouTubePlannerState
-import com.example.ui.components.KlyroPrimaryButton
-import com.example.ui.components.KlyroSecondaryButton
-import com.example.ui.components.KlyroStudioCard
+import com.example.ui.components.@@PRIMARY@@
+import com.example.ui.components.KlyroButton
+import com.example.ui.components.@@SECONDARY@@
+import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroTextField
 import com.example.ui.components.KlyroTopBar
 import com.example.ui.components.PrototypeNoticeBanner
-import com.example.ui.theme.KlyroCoral
-import com.example.ui.theme.KlyroCoralContainer
-import com.example.ui.theme.KlyroMint
+import com.example.ui.theme.MaterialTheme.colorScheme.error
+import com.example.ui.theme.MaterialTheme.colorScheme.errorContainer
+import com.example.ui.theme.MaterialTheme.colorScheme.tertiary
 import com.example.ui.theme.KlyroMonoFontFamily
-import com.example.ui.theme.KlyroOutline
-import com.example.ui.theme.KlyroPurple
-import com.example.ui.theme.KlyroPurpleContainer
-import com.example.ui.theme.KlyroPurpleSoft
-import com.example.ui.theme.KlyroSurfaceElevated
-import com.example.ui.theme.KlyroTextMuted
-import com.example.ui.theme.KlyroTextPrimary
-import com.example.ui.theme.KlyroTextSecondary
-import com.example.ui.theme.KlyroVoid
+import com.example.ui.theme.MaterialTheme.colorScheme.outline
+import com.example.ui.theme.MaterialTheme.colorScheme.primary
+import com.example.ui.theme.MaterialTheme.colorScheme.primaryContainer
+import com.example.ui.theme.MaterialTheme.colorScheme.primarySoft
+import com.example.ui.theme.MaterialTheme.colorScheme.surfaceElevated
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurface
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
+import com.example.ui.theme.MaterialTheme.colorScheme.background
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -106,7 +107,7 @@ fun YouTubePlannerScreen(
   val validDuration = (parsedEnd - parsedStart).takeIf { it > 0 }
 
   Scaffold(
-    containerColor = KlyroVoid,
+    containerColor = com.example.ui.theme.LocalKlyroThemeSpec.current.background,
     contentWindowInsets = WindowInsets(0, 0, 0, 0),
     topBar = {
       KlyroTopBar(
@@ -131,14 +132,14 @@ fun YouTubePlannerScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
         // Video Preview Area
-        KlyroStudioCard(contentPadding = PaddingValues(12.dp)) {
+        KlyroCard(contentPadding = PaddingValues(12.dp)) {
           Box(
             modifier =
               Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(14.dp))
-                .background(KlyroVoid)
+                .background(MaterialTheme.colorScheme.background)
                 .clickable(onClick = onTogglePlayback)
                 .testTag("planner_video_preview"),
           ) {
@@ -156,9 +157,9 @@ fun YouTubePlannerScreen(
                     Brush.verticalGradient(
                       colors =
                         listOf(
-                          KlyroVoid.copy(alpha = 0.4f),
+                          MaterialTheme.colorScheme.background.copy(alpha = 0.4f),
                           Color.Transparent,
-                          KlyroVoid.copy(alpha = 0.88f),
+                          MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
                         )
                     )
                   )
@@ -172,27 +173,27 @@ fun YouTubePlannerScreen(
             ) {
               Surface(
                 shape = RoundedCornerShape(50),
-                color = KlyroVoid.copy(alpha = 0.82f),
-                border = BorderStroke(1.dp, KlyroPurple.copy(alpha = 0.45f)),
+                color = MaterialTheme.colorScheme.background.copy(alpha = 0.82f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
               ) {
                 Text(
                   text = if (state.isPreviewPlaying) "SIMULATING CLIP" else "PREVIEW FRAME",
                   style = MaterialTheme.typography.labelSmall,
-                  color = KlyroPurpleSoft,
+                  color = MaterialTheme.colorScheme.primarySoft,
                   modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
               }
 
               Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = KlyroVoid.copy(alpha = 0.82f),
+                color = MaterialTheme.colorScheme.background.copy(alpha = 0.82f),
               ) {
                 Text(
                   text =
                     validDuration?.let { "${state.startTimestamp} → ${state.endTimestamp}" }
                       ?: "--:--",
                   style = MaterialTheme.typography.labelSmall,
-                  color = KlyroTextPrimary,
+                  color = MaterialTheme.colorScheme.onSurface,
                   modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
               }
@@ -205,15 +206,15 @@ fun YouTubePlannerScreen(
                   .size(54.dp)
                   .align(Alignment.Center)
                   .clip(CircleShape)
-                  .background(KlyroVoid.copy(alpha = 0.78f))
-                  .border(1.5.dp, KlyroPurple, CircleShape),
+                  .background(MaterialTheme.colorScheme.background.copy(alpha = 0.78f))
+                  .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape),
               contentAlignment = Alignment.Center,
             ) {
               Icon(
                 imageVector =
                   if (state.isPreviewPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 contentDescription = if (state.isPreviewPlaying) "Pause preview" else "Play preview",
-                tint = KlyroTextPrimary,
+                tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(28.dp),
               )
             }
@@ -226,7 +227,7 @@ fun YouTubePlannerScreen(
               Text(
                 text = state.previewTitle,
                 style = MaterialTheme.typography.titleMedium,
-                color = KlyroTextPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
@@ -238,7 +239,7 @@ fun YouTubePlannerScreen(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.16f)),
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)),
               ) {
                 val totalRef = 252f
                 val startFrac = (parsedStart / totalRef).coerceIn(0f, 0.9f)
@@ -253,7 +254,7 @@ fun YouTubePlannerScreen(
                         .weight((endFrac - startFrac).coerceAtLeast(0.05f))
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(50))
-                        .background(KlyroPurple)
+                        .background(MaterialTheme.colorScheme.primary)
                   )
                   val tail = (1f - endFrac).coerceAtLeast(0.001f)
                   Spacer(modifier = Modifier.weight(tail))
@@ -272,22 +273,22 @@ fun YouTubePlannerScreen(
             Text(
               text = state.previewChannel,
               style = MaterialTheme.typography.bodySmall,
-              color = KlyroTextSecondary,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
               text = validDuration?.let { "CLIP ${it}s" } ?: "CHECK RANGE",
               style = MaterialTheme.typography.labelSmall,
-              color = if (validDuration != null) KlyroMint else KlyroCoral,
+              color = if (validDuration != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
             )
           }
         }
 
         // Source URL & Timestamp Controls
-        KlyroStudioCard {
+        KlyroCard {
           Text(
             text = "Clip Coordinates",
             style = MaterialTheme.typography.titleMedium,
-            color = KlyroTextPrimary,
+            color = MaterialTheme.colorScheme.onSurface,
           )
           Spacer(modifier = Modifier.height(12.dp))
 
@@ -304,7 +305,7 @@ fun YouTubePlannerScreen(
                   Icon(
                     imageVector = Icons.Rounded.Clear,
                     contentDescription = "Clear URL",
-                    tint = KlyroTextMuted,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 }
               }
@@ -383,13 +384,13 @@ fun YouTubePlannerScreen(
             Spacer(modifier = Modifier.height(10.dp))
             Surface(
               shape = RoundedCornerShape(10.dp),
-              color = KlyroCoralContainer,
-              border = BorderStroke(1.dp, KlyroCoral.copy(alpha = 0.45f)),
+              color = MaterialTheme.colorScheme.errorContainer,
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
             ) {
               Text(
                 text = state.errorMessage,
                 style = MaterialTheme.typography.bodySmall,
-                color = KlyroCoral,
+                color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.fillMaxWidth().padding(10.dp),
               )
             }
@@ -397,7 +398,7 @@ fun YouTubePlannerScreen(
 
           Spacer(modifier = Modifier.height(16.dp))
 
-          KlyroPrimaryButton(
+          KlyroButton(
             text = "Generate clip link",
             icon = Icons.Rounded.Link,
             onClick = {
@@ -410,7 +411,7 @@ fun YouTubePlannerScreen(
 
         AnimatedVisibility(visible = state.generatedClipLink != null) {
           val link = state.generatedClipLink.orEmpty()
-          KlyroStudioCard(highlighted = true) {
+          KlyroCard() {
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
@@ -419,12 +420,12 @@ fun YouTubePlannerScreen(
               Text(
                 text = "Planned Clip Link Ready",
                 style = MaterialTheme.typography.titleMedium,
-                color = KlyroPurpleSoft,
+                color = MaterialTheme.colorScheme.primarySoft,
               )
               Text(
                 text = validDuration?.let { "${it}s SEGMENT" } ?: "CLIP",
                 style = MaterialTheme.typography.labelSmall,
-                color = KlyroMint,
+                color = MaterialTheme.colorScheme.tertiary,
               )
             }
 
@@ -432,14 +433,14 @@ fun YouTubePlannerScreen(
 
             Surface(
               shape = RoundedCornerShape(12.dp),
-              color = KlyroVoid,
-              border = BorderStroke(1.dp, KlyroOutline),
+              color = MaterialTheme.colorScheme.background,
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             ) {
               Text(
                 text = link,
                 fontFamily = KlyroMonoFontFamily,
                 style = MaterialTheme.typography.bodyMedium,
-                color = KlyroTextPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
               )
             }
@@ -450,7 +451,8 @@ fun YouTubePlannerScreen(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-              KlyroSecondaryButton(
+              KlyroButton(
+                outlined = true,
                 text = if (copiedLink) "Copied" else "Copy Link",
                 icon = if (copiedLink) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                 onClick = {
@@ -459,7 +461,8 @@ fun YouTubePlannerScreen(
                 },
                 modifier = Modifier.weight(1f).testTag("copy_clip_link_button"),
               )
-              KlyroSecondaryButton(
+              KlyroButton(
+                outlined = true,
                 text = "To Downloader",
                 icon = Icons.Rounded.Bolt,
                 onClick = onSendToDownloader,
@@ -482,13 +485,13 @@ private fun SamplePresetChip(label: String, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
     shape = RoundedCornerShape(50),
-    color = KlyroSurfaceElevated,
-    border = BorderStroke(1.dp, KlyroOutline),
+    color = MaterialTheme.colorScheme.surfaceElevated,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
   ) {
     Text(
       text = label,
       style = MaterialTheme.typography.labelMedium,
-      color = KlyroTextSecondary,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
     )
   }

@@ -54,24 +54,25 @@ import androidx.compose.ui.unit.dp
 import com.example.model.DownloaderState
 import com.example.model.TaskProgressStatus
 import com.example.model.DownloadFormat
-import com.example.ui.components.KlyroPrimaryButton
-import com.example.ui.components.KlyroSecondaryButton
-import com.example.ui.components.KlyroStudioCard
+import com.example.ui.components.@@PRIMARY@@
+import com.example.ui.components.KlyroButton
+import com.example.ui.components.@@SECONDARY@@
+import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroTextField
 import com.example.ui.components.KlyroTopBar
-import com.example.ui.theme.KlyroCoral
-import com.example.ui.theme.KlyroMint
+import com.example.ui.theme.MaterialTheme.colorScheme.error
+import com.example.ui.theme.MaterialTheme.colorScheme.tertiary
 import com.example.ui.theme.KlyroMonoFontFamily
-import com.example.ui.theme.KlyroOutline
-import com.example.ui.theme.KlyroPurple
-import com.example.ui.theme.KlyroPurpleContainer
-import com.example.ui.theme.KlyroPurpleSoft
-import com.example.ui.theme.KlyroSurfaceElevated
-import com.example.ui.theme.KlyroSurfaceHighest
-import com.example.ui.theme.KlyroTextMuted
-import com.example.ui.theme.KlyroTextPrimary
-import com.example.ui.theme.KlyroTextSecondary
-import com.example.ui.theme.KlyroVoid
+import com.example.ui.theme.MaterialTheme.colorScheme.outline
+import com.example.ui.theme.MaterialTheme.colorScheme.primary
+import com.example.ui.theme.MaterialTheme.colorScheme.primaryContainer
+import com.example.ui.theme.MaterialTheme.colorScheme.primarySoft
+import com.example.ui.theme.MaterialTheme.colorScheme.surfaceElevated
+import com.example.ui.theme.MaterialTheme.colorScheme.surfaceHighest
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurface
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
+import com.example.ui.theme.MaterialTheme.colorScheme.background
 
 @Composable
 fun DownloaderScreen(
@@ -89,7 +90,7 @@ fun DownloaderScreen(
   val animatedProgress by animateFloatAsState(targetValue = state.progress, label = "downloader_prog")
 
   Scaffold(
-    containerColor = KlyroVoid,
+    containerColor = com.example.ui.theme.LocalKlyroThemeSpec.current.background,
     contentWindowInsets = WindowInsets(0, 0, 0, 0),
     topBar = {
       KlyroTopBar(
@@ -114,7 +115,7 @@ fun DownloaderScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
         // Source URL Input
-        KlyroStudioCard {
+        KlyroCard {
           Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -126,13 +127,13 @@ fun DownloaderScreen(
                   Modifier
                     .size(32.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(KlyroPurpleContainer),
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
               ) {
                 Icon(
                   imageVector = Icons.Rounded.Bolt,
                   contentDescription = null,
-                  tint = KlyroPurpleSoft,
+                  tint = MaterialTheme.colorScheme.primarySoft,
                   modifier = Modifier.size(18.dp),
                 )
               }
@@ -140,20 +141,20 @@ fun DownloaderScreen(
               Text(
                 text = "Media Source URL",
                 style = MaterialTheme.typography.titleMedium,
-                color = KlyroTextPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
               )
             }
 
             Surface(
               onClick = { onUrlChange("https://www.youtube.com/watch?v=aqz-KE-bpKQ") },
               shape = RoundedCornerShape(50),
-              color = KlyroSurfaceElevated,
-              border = BorderStroke(1.dp, KlyroOutline),
+              color = MaterialTheme.colorScheme.surfaceElevated,
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             ) {
               Text(
                 text = "Sample URL",
                 style = MaterialTheme.typography.labelMedium,
-                color = KlyroPurpleSoft,
+                color = MaterialTheme.colorScheme.primarySoft,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
               )
             }
@@ -174,7 +175,7 @@ fun DownloaderScreen(
                   Icon(
                     imageVector = Icons.Rounded.Clear,
                     contentDescription = "Clear URL",
-                    tint = KlyroTextMuted,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 }
               }
@@ -184,21 +185,22 @@ fun DownloaderScreen(
         }
 
         if (state.title.isNotBlank() || state.isLoadingInfo || state.errorMessage != null) {
-          KlyroStudioCard {
+          KlyroCard {
             Text(
               text = state.title.ifBlank { if (state.isLoadingInfo) "Extracting video information…" else "Video information" },
               style = MaterialTheme.typography.titleMedium,
-              color = KlyroTextPrimary,
+              color = MaterialTheme.colorScheme.onSurface,
             )
             if (state.durationLabel.isNotBlank()) {
-              Text(text = "Duration • ${state.durationLabel}", style = MaterialTheme.typography.bodySmall, color = KlyroTextSecondary)
+              Text(text = "Duration • ${state.durationLabel}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (state.errorMessage != null) {
-              Text(text = state.errorMessage, style = MaterialTheme.typography.bodySmall, color = KlyroCoral)
+              Text(text = state.errorMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
           }
         }
-        KlyroSecondaryButton(
+        KlyroButton(
+          outlined = true,
           text = if (state.isLoadingInfo) "Extracting formats…" else "Get real video formats",
           icon = Icons.Rounded.HighQuality,
           onClick = onLoadInfo,
@@ -207,7 +209,7 @@ fun DownloaderScreen(
         )
 
         // Video Quality Selection
-        KlyroStudioCard {
+        KlyroCard {
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -217,20 +219,20 @@ fun DownloaderScreen(
               Icon(
                 imageVector = Icons.Rounded.HighQuality,
                 contentDescription = null,
-                tint = KlyroPurpleSoft,
+                tint = MaterialTheme.colorScheme.primarySoft,
                 modifier = Modifier.size(20.dp),
               )
               Spacer(modifier = Modifier.width(8.dp))
               Text(
                 text = "Video Quality",
                 style = MaterialTheme.typography.titleMedium,
-                color = KlyroTextPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
               )
             }
             Text(
               text = state.selectedFormat?.bitrateLabel ?: "—",
               style = MaterialTheme.typography.labelSmall,
-              color = KlyroPurpleSoft,
+              color = MaterialTheme.colorScheme.primarySoft,
             )
           }
 
@@ -241,7 +243,7 @@ fun DownloaderScreen(
               Text(
                 text = "Fetch formats to see the qualities actually available for this video.",
                 style = MaterialTheme.typography.bodySmall,
-                color = KlyroTextMuted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
             state.formats.forEach { quality ->
@@ -249,11 +251,11 @@ fun DownloaderScreen(
               Surface(
                 shape = RoundedCornerShape(14.dp),
                 color =
-                  if (selected) KlyroPurpleContainer.copy(alpha = 0.55f) else KlyroVoid.copy(alpha = 0.5f),
+                  if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.background.copy(alpha = 0.5f),
                 border =
                   BorderStroke(
                     width = 1.dp,
-                    color = if (selected) KlyroPurple else KlyroOutline,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                   ),
                 modifier =
                   Modifier
@@ -275,8 +277,8 @@ fun DownloaderScreen(
                     },
                     colors =
                       RadioButtonDefaults.colors(
-                        selectedColor = KlyroPurple,
-                        unselectedColor = KlyroTextMuted,
+                        selectedColor = MaterialTheme.colorScheme.primary,
+                        unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant,
                       ),
                   )
                   Spacer(modifier = Modifier.width(6.dp))
@@ -284,24 +286,24 @@ fun DownloaderScreen(
                     Text(
                       text = quality.label,
                       style = MaterialTheme.typography.titleMedium,
-                      color = KlyroTextPrimary,
+                      color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                       text = quality.spec,
                       style = MaterialTheme.typography.bodySmall,
-                      color = KlyroTextSecondary,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   }
                   Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = KlyroSurfaceElevated,
-                    border = BorderStroke(1.dp, KlyroOutline),
+                    color = MaterialTheme.colorScheme.surfaceElevated,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                   ) {
                     Text(
                       text = quality.estimatedSize,
                       fontFamily = KlyroMonoFontFamily,
                       style = MaterialTheme.typography.labelMedium,
-                      color = if (selected) KlyroPurpleSoft else KlyroTextSecondary,
+                      color = if (selected) MaterialTheme.colorScheme.primarySoft else MaterialTheme.colorScheme.onSurfaceVariant,
                       modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                   }
@@ -311,8 +313,8 @@ fun DownloaderScreen(
           }
 
           Spacer(modifier = Modifier.height(14.dp))
-          Text(text = "Clip range (optional)", style = MaterialTheme.typography.titleSmall, color = KlyroTextPrimary)
-          Text(text = "Leave both empty to download the full video.", style = MaterialTheme.typography.bodySmall, color = KlyroTextSecondary)
+          Text(text = "Clip range (optional)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+          Text(text = "Leave both empty to download the full video.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             KlyroTextField(
               value = state.startTimestamp, onValueChange = onStartChange,
@@ -328,7 +330,7 @@ fun DownloaderScreen(
             )
           }
           Spacer(modifier = Modifier.height(16.dp))
-          KlyroPrimaryButton(
+          KlyroButton(
             text =
               when (state.status) {
                 TaskProgressStatus.RUNNING -> "Downloading…"
@@ -344,9 +346,8 @@ fun DownloaderScreen(
 
         // Download Progress & Cancellation UI
         AnimatedVisibility(visible = state.status != TaskProgressStatus.IDLE) {
-          KlyroStudioCard(
-            highlighted = state.status == TaskProgressStatus.RUNNING || state.status == TaskProgressStatus.COMPLETED,
-          ) {
+          KlyroCard(
+            ) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
@@ -357,7 +358,7 @@ fun DownloaderScreen(
                   Icon(
                     imageVector = Icons.Rounded.CheckCircle,
                     contentDescription = "Complete",
-                    tint = KlyroMint,
+                    tint = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.size(18.dp),
                   )
                   Spacer(modifier = Modifier.width(6.dp))
@@ -374,9 +375,9 @@ fun DownloaderScreen(
                   style = MaterialTheme.typography.titleMedium,
                   color =
                     when (state.status) {
-                      TaskProgressStatus.COMPLETED -> KlyroMint
-                      TaskProgressStatus.CANCELLED, TaskProgressStatus.FAILED -> KlyroCoral
-                      else -> KlyroTextPrimary
+                      TaskProgressStatus.COMPLETED -> MaterialTheme.colorScheme.tertiary
+                      TaskProgressStatus.CANCELLED, TaskProgressStatus.FAILED -> MaterialTheme.colorScheme.error
+                      else -> MaterialTheme.colorScheme.onSurface
                     },
                 )
               }
@@ -386,7 +387,7 @@ fun DownloaderScreen(
                 fontFamily = KlyroMonoFontFamily,
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium,
-                color = KlyroPurpleSoft,
+                color = MaterialTheme.colorScheme.primarySoft,
               )
             }
 
@@ -396,11 +397,11 @@ fun DownloaderScreen(
               progress = { animatedProgress },
               color =
                 when (state.status) {
-                  TaskProgressStatus.COMPLETED -> KlyroMint
-                  TaskProgressStatus.CANCELLED, TaskProgressStatus.FAILED -> KlyroCoral
-                  else -> KlyroPurple
+                  TaskProgressStatus.COMPLETED -> MaterialTheme.colorScheme.tertiary
+                  TaskProgressStatus.CANCELLED, TaskProgressStatus.FAILED -> MaterialTheme.colorScheme.error
+                  else -> MaterialTheme.colorScheme.primary
                 },
-              trackColor = KlyroSurfaceHighest,
+              trackColor = MaterialTheme.colorScheme.surfaceHighest,
               strokeCap = StrokeCap.Round,
               modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
             )
@@ -415,13 +416,13 @@ fun DownloaderScreen(
                 text = "${state.downloadedLabel} • ${state.speedLabel}",
                 fontFamily = KlyroMonoFontFamily,
                 style = MaterialTheme.typography.bodySmall,
-                color = KlyroTextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
               Text(
                 text = "ETA ${state.etaLabel}",
                 fontFamily = KlyroMonoFontFamily,
                 style = MaterialTheme.typography.bodySmall,
-                color = KlyroTextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
 
@@ -430,17 +431,17 @@ fun DownloaderScreen(
             Text(
               text = state.statusMessage,
               style = MaterialTheme.typography.bodySmall,
-              color = KlyroTextMuted,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
             when (state.status) {
               TaskProgressStatus.RUNNING -> {
-                KlyroSecondaryButton(
+                KlyroButton(
+                  outlined = true,
                   text = "Cancel Download",
                   icon = Icons.Rounded.Close,
-                  isDestructive = true,
                   onClick = onCancelDownload,
                   modifier = Modifier.fillMaxWidth().testTag("downloader_cancel_button"),
                 )
@@ -450,10 +451,11 @@ fun DownloaderScreen(
                   Text(
                     text = "Audio saved to Downloads/KLYRO.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = KlyroTextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 } else {
-                  KlyroSecondaryButton(
+                  KlyroButton(
+                    outlined = true,
                     text = "Open in Local Video Editor",
                     icon = Icons.Rounded.ContentCut,
                     onClick = onOpenInEditor,

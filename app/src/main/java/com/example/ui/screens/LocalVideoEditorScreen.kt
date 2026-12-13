@@ -83,23 +83,24 @@ import kotlinx.coroutines.withContext
 import com.example.model.AspectRatioOption
 import com.example.model.LocalEditorState
 import com.example.model.SampleKlyroCatalog
-import com.example.ui.components.KlyroPrimaryButton
-import com.example.ui.components.KlyroSecondaryButton
-import com.example.ui.components.KlyroStudioCard
+import com.example.ui.components.@@PRIMARY@@
+import com.example.ui.components.KlyroButton
+import com.example.ui.components.@@SECONDARY@@
+import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroTopBar
 import com.example.ui.components.PrototypeNoticeBanner
-import com.example.ui.theme.KlyroMint
+import com.example.ui.theme.MaterialTheme.colorScheme.tertiary
 import com.example.ui.theme.KlyroMonoFontFamily
-import com.example.ui.theme.KlyroOutline
-import com.example.ui.theme.KlyroPurple
-import com.example.ui.theme.KlyroPurpleContainer
-import com.example.ui.theme.KlyroPurpleSoft
-import com.example.ui.theme.KlyroSurfaceElevated
-import com.example.ui.theme.KlyroSurfaceHighest
-import com.example.ui.theme.KlyroTextMuted
-import com.example.ui.theme.KlyroTextPrimary
-import com.example.ui.theme.KlyroTextSecondary
-import com.example.ui.theme.KlyroVoid
+import com.example.ui.theme.MaterialTheme.colorScheme.outline
+import com.example.ui.theme.MaterialTheme.colorScheme.primary
+import com.example.ui.theme.MaterialTheme.colorScheme.primaryContainer
+import com.example.ui.theme.MaterialTheme.colorScheme.primarySoft
+import com.example.ui.theme.MaterialTheme.colorScheme.surfaceElevated
+import com.example.ui.theme.MaterialTheme.colorScheme.surfaceHighest
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurface
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
+import com.example.ui.theme.MaterialTheme.colorScheme.background
 
 object EditorExportOptions {
   @Volatile var muteAudio: Boolean = false
@@ -157,7 +158,7 @@ fun LocalVideoEditorScreen(
   val trimmedDuration = (state.trimEndSeconds - state.trimStartSeconds).toInt().coerceAtLeast(1)
 
   Scaffold(
-    containerColor = KlyroVoid,
+    containerColor = com.example.ui.theme.LocalKlyroThemeSpec.current.background,
     contentWindowInsets = WindowInsets(0, 0, 0, 0),
     topBar = {
       KlyroTopBar(
@@ -182,7 +183,7 @@ fun LocalVideoEditorScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
       ) {
         // Source & Import Bar
-        KlyroStudioCard(contentPadding = PaddingValues(12.dp)) {
+        KlyroCard(contentPadding = PaddingValues(12.dp)) {
           Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -192,20 +193,21 @@ fun LocalVideoEditorScreen(
               Text(
                 text = state.clipTitle,
                 style = MaterialTheme.typography.titleMedium,
-                color = KlyroTextPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
               Text(
                 text = state.sourceDescription,
                 style = MaterialTheme.typography.bodySmall,
-                color = KlyroTextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
             }
             Spacer(modifier = Modifier.width(10.dp))
-            KlyroSecondaryButton(
+            KlyroButton(
+              outlined = true,
               text = "Import Video",
               icon = Icons.Rounded.VideoLibrary,
               onClick = {
@@ -225,7 +227,7 @@ fun LocalVideoEditorScreen(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Text(text = "SAMPLES:", style = MaterialTheme.typography.labelSmall, color = KlyroTextMuted)
+              Text(text = "SAMPLES:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               SampleClipChip("Shinjuku") { onLoadSampleClip(0) }
               SampleClipChip("Alpine") { onLoadSampleClip(1) }
               SampleClipChip("Studio") { onLoadSampleClip(2) }
@@ -234,7 +236,7 @@ fun LocalVideoEditorScreen(
         }
 
         // Video Preview Viewport with Live Aspect Ratio & Crop Geometry
-        KlyroStudioCard(contentPadding = PaddingValues(12.dp)) {
+        KlyroCard(contentPadding = PaddingValues(12.dp)) {
           val viewportRatio = state.aspectRatio.ratio ?: (16f / 9f)
           Box(
             modifier =
@@ -242,7 +244,7 @@ fun LocalVideoEditorScreen(
                 .fillMaxWidth()
                 .height(230.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF050508)),
+                .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
           ) {
             Box(
@@ -252,7 +254,7 @@ fun LocalVideoEditorScreen(
                   .aspectRatio(viewportRatio, matchHeightConstraintsFirst = viewportRatio < 1.3f)
                   .clip(RoundedCornerShape(10.dp))
                   .clipToBounds()
-                  .border(1.5.dp, KlyroPurple.copy(alpha = 0.75f), RoundedCornerShape(10.dp))
+                  .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f), RoundedCornerShape(10.dp))
                   .clickable(onClick = onTogglePlayback)
                   .testTag("editor_video_preview"),
             ) {
@@ -281,14 +283,14 @@ fun LocalVideoEditorScreen(
                   },
                 )
               } else {
-                Box(Modifier.fillMaxSize().background(Color(0xFF101018)))
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant))
               }
 
               if (state.showRuleOfThirds) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                   val w = size.width
                   val h = size.height
-                  val gridColor = Color.White.copy(alpha = 0.22f)
+                  val gridColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
                   drawLine(gridColor, Offset(w / 3f, 0f), Offset(w / 3f, h), strokeWidth = 1.dp.toPx())
                   drawLine(gridColor, Offset(2f * w / 3f, 0f), Offset(2f * w / 3f, h), strokeWidth = 1.dp.toPx())
                   drawLine(gridColor, Offset(0f, h / 3f), Offset(w, h / 3f), strokeWidth = 1.dp.toPx())
@@ -302,15 +304,15 @@ fun LocalVideoEditorScreen(
                     .size(48.dp)
                     .align(Alignment.Center)
                     .clip(CircleShape)
-                    .background(KlyroVoid.copy(alpha = 0.72f))
-                    .border(1.dp, KlyroPurpleSoft.copy(alpha = 0.7f), CircleShape),
+                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f))
+                    .border(1.dp, MaterialTheme.colorScheme.primarySoft.copy(alpha = 0.7f), CircleShape),
                 contentAlignment = Alignment.Center,
               ) {
                 Icon(
                   imageVector =
                     if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                   contentDescription = if (state.isPlaying) "Pause preview" else "Play preview",
-                  tint = KlyroTextPrimary,
+                  tint = MaterialTheme.colorScheme.onSurface,
                   modifier = Modifier.size(26.dp),
                 )
               }
@@ -319,14 +321,14 @@ fun LocalVideoEditorScreen(
             // Top Left Aspect Badge
             Surface(
               shape = RoundedCornerShape(8.dp),
-              color = KlyroVoid.copy(alpha = 0.85f),
-              border = BorderStroke(1.dp, KlyroOutline),
+              color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
               modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
             ) {
               Text(
                 text = "${state.aspectRatio.label} • ${"%.2fx".format(state.cropZoom)}",
                 style = MaterialTheme.typography.labelSmall,
-                color = KlyroPurpleSoft,
+                color = MaterialTheme.colorScheme.primarySoft,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
               )
             }
@@ -344,7 +346,7 @@ fun LocalVideoEditorScreen(
               Icon(
                 imageVector = Icons.Rounded.GridOn,
                 contentDescription = "Toggle framing grid",
-                tint = if (state.showRuleOfThirds) KlyroPurpleSoft else KlyroTextMuted,
+                tint = if (state.showRuleOfThirds) MaterialTheme.colorScheme.primarySoft else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
               )
             }
@@ -352,7 +354,7 @@ fun LocalVideoEditorScreen(
             // Bottom Timecode Strip
             Surface(
               shape = RoundedCornerShape(8.dp),
-              color = KlyroVoid.copy(alpha = 0.85f),
+              color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
               modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
             ) {
               Text(
@@ -360,7 +362,7 @@ fun LocalVideoEditorScreen(
                   "${SampleKlyroCatalog.formatSeconds(state.playheadSeconds.toInt())} / ${SampleKlyroCatalog.formatSeconds(state.totalDurationSeconds)}",
                 fontFamily = KlyroMonoFontFamily,
                 style = MaterialTheme.typography.labelMedium,
-                color = KlyroTextPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
               )
             }
@@ -398,7 +400,7 @@ fun LocalVideoEditorScreen(
         // Active Tool Panel
         when (selectedTab) {
           0 -> {
-            KlyroStudioCard {
+            KlyroCard {
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -407,16 +409,16 @@ fun LocalVideoEditorScreen(
                 Text(
                   text = "Trim Timeline",
                   style = MaterialTheme.typography.titleMedium,
-                  color = KlyroTextPrimary,
+                  color = MaterialTheme.colorScheme.onSurface,
                 )
                 Surface(
                   shape = RoundedCornerShape(50),
-                  color = KlyroPurpleContainer,
+                  color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                   Text(
                     text = "OUT ${trimmedDuration}s",
                     style = MaterialTheme.typography.labelSmall,
-                    color = KlyroPurpleSoft,
+                    color = MaterialTheme.colorScheme.primarySoft,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                   )
                 }
@@ -431,8 +433,8 @@ fun LocalVideoEditorScreen(
                     .fillMaxWidth()
                     .height(34.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(KlyroVoid)
-                    .border(1.dp, KlyroOutline, RoundedCornerShape(10.dp)),
+                    .background(MaterialTheme.colorScheme.background)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp)),
               ) {
                 Row(
                   modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
@@ -449,8 +451,8 @@ fun LocalVideoEditorScreen(
                           .background(
                             Brush.verticalGradient(
                               listOf(
-                                KlyroPurple.copy(alpha = 0.25f + (idx % 3) * 0.08f),
-                                KlyroSurfaceElevated,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f + (idx % 3) * 0.08f),
+                                MaterialTheme.colorScheme.surfaceElevated,
                               )
                             )
                           )
@@ -467,9 +469,9 @@ fun LocalVideoEditorScreen(
                 valueRange = 0f..state.totalDurationSeconds.toFloat(),
                 colors =
                   SliderDefaults.colors(
-                    thumbColor = KlyroPurpleSoft,
-                    activeTrackColor = KlyroPurple,
-                    inactiveTrackColor = KlyroSurfaceHighest,
+                    thumbColor = MaterialTheme.colorScheme.primarySoft,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceHighest,
                   ),
                 modifier = Modifier.testTag("editor_trim_slider"),
               )
@@ -496,7 +498,7 @@ fun LocalVideoEditorScreen(
           }
 
           1 -> {
-            KlyroStudioCard {
+            KlyroCard {
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -505,13 +507,13 @@ fun LocalVideoEditorScreen(
                 Text(
                   text = "Crop & Framing",
                   style = MaterialTheme.typography.titleMedium,
-                  color = KlyroTextPrimary,
+                  color = MaterialTheme.colorScheme.onSurface,
                 )
                 Surface(
                   onClick = onResetCrop,
                   shape = RoundedCornerShape(50),
-                  color = KlyroSurfaceElevated,
-                  border = BorderStroke(1.dp, KlyroOutline),
+                  color = MaterialTheme.colorScheme.surfaceElevated,
+                  border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                   modifier = Modifier.testTag("editor_reset_crop_button"),
                 ) {
                   Row(
@@ -521,14 +523,14 @@ fun LocalVideoEditorScreen(
                     Icon(
                       imageVector = Icons.Rounded.Refresh,
                       contentDescription = "Reset crop",
-                      tint = KlyroTextSecondary,
+                      tint = MaterialTheme.colorScheme.onSurfaceVariant,
                       modifier = Modifier.size(14.dp),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                       text = "Reset",
                       style = MaterialTheme.typography.labelMedium,
-                      color = KlyroTextSecondary,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   }
                 }
@@ -561,11 +563,11 @@ fun LocalVideoEditorScreen(
           }
 
           2 -> {
-            KlyroStudioCard {
+            KlyroCard {
               Text(
                 text = "Aspect Ratio",
                 style = MaterialTheme.typography.titleMedium,
-                color = KlyroTextPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
               )
               Spacer(modifier = Modifier.height(12.dp))
 
@@ -578,11 +580,11 @@ fun LocalVideoEditorScreen(
                   Surface(
                     onClick = { onAspectRatioChange(option) },
                     shape = RoundedCornerShape(14.dp),
-                    color = if (selected) KlyroPurpleContainer else KlyroVoid.copy(alpha = 0.6f),
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background.copy(alpha = 0.6f),
                     border =
                       BorderStroke(
                         width = 1.dp,
-                        color = if (selected) KlyroPurple else KlyroOutline,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                       ),
                     modifier =
                       Modifier
@@ -599,13 +601,13 @@ fun LocalVideoEditorScreen(
                         text = option.label,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (selected) KlyroPurpleSoft else KlyroTextPrimary,
+                        color = if (selected) MaterialTheme.colorScheme.primarySoft else MaterialTheme.colorScheme.onSurface,
                       )
                       Spacer(modifier = Modifier.height(4.dp))
                       Text(
                         text = option.badge,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) KlyroMint else KlyroTextMuted,
+                        color = if (selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                     }
                   }
@@ -613,24 +615,24 @@ fun LocalVideoEditorScreen(
               }
               Spacer(modifier = Modifier.height(12.dp))
               Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("9:16 fill mode", color = KlyroTextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("9:16 fill mode", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                  Text(if (verticalCrop) "Crop" else "Pad", color = KlyroPurpleSoft, style = MaterialTheme.typography.labelMedium)
-                  Switch(checked = verticalCrop, onCheckedChange = { verticalCrop = it })
+                  Text(if (verticalCrop) "Crop" else "Pad", color = MaterialTheme.colorScheme.primarySoft, style = MaterialTheme.typography.labelMedium)
+                  com.example.ui.components.KlyroSwitch(checked = verticalCrop, onCheckedChange = { verticalCrop = it })
                 }
               }
               Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Remove audio", color = KlyroTextSecondary, style = MaterialTheme.typography.bodySmall)
-                Switch(checked = muteAudio, onCheckedChange = { muteAudio = it })
+                Text("Remove audio", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                com.example.ui.components.KlyroSwitch(checked = muteAudio, onCheckedChange = { muteAudio = it })
               }
-              Text("Playback speed: %.2fx".format(playbackSpeed), color = KlyroTextSecondary, style = MaterialTheme.typography.bodySmall)
+              Text("Playback speed: %.2fx".format(playbackSpeed), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
               Slider(value = playbackSpeed, onValueChange = { playbackSpeed = it }, valueRange = 0.5f..2f, steps = 5)
             }
           }
         }
 
         // Export CTA
-        KlyroPrimaryButton(
+        KlyroButton(
           text = "Export Video",
           icon = Icons.Rounded.FileUpload,
           onClick = {
@@ -658,13 +660,13 @@ private fun SampleClipChip(label: String, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
     shape = RoundedCornerShape(50),
-    color = KlyroSurfaceElevated,
-    border = BorderStroke(1.dp, KlyroOutline),
+    color = MaterialTheme.colorScheme.surfaceElevated,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
   ) {
     Text(
       text = label,
       style = MaterialTheme.typography.labelMedium,
-      color = KlyroTextSecondary,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
     )
   }
@@ -681,8 +683,8 @@ private fun EditorToolTab(
   Surface(
     onClick = onClick,
     shape = RoundedCornerShape(14.dp),
-    color = if (selected) KlyroPurpleContainer else KlyroSurfaceElevated,
-    border = BorderStroke(1.dp, if (selected) KlyroPurple else KlyroOutline),
+    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceElevated,
+    border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
     modifier = modifier.height(48.dp),
   ) {
     Row(
@@ -693,14 +695,14 @@ private fun EditorToolTab(
       Icon(
         imageVector = icon,
         contentDescription = label,
-        tint = if (selected) KlyroPurpleSoft else KlyroTextSecondary,
+        tint = if (selected) MaterialTheme.colorScheme.primarySoft else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.size(18.dp),
       )
       Spacer(modifier = Modifier.width(6.dp))
       Text(
         text = label,
         style = MaterialTheme.typography.labelLarge,
-        color = if (selected) KlyroPurpleSoft else KlyroTextSecondary,
+        color = if (selected) MaterialTheme.colorScheme.primarySoft else MaterialTheme.colorScheme.onSurfaceVariant,
       )
     }
   }
@@ -712,13 +714,13 @@ private fun TimeReadout(label: String, value: String, accent: Boolean = false) {
     Text(
       text = label,
       style = MaterialTheme.typography.labelSmall,
-      color = KlyroTextMuted,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Text(
       text = value,
       fontFamily = KlyroMonoFontFamily,
       style = MaterialTheme.typography.titleSmall,
-      color = if (accent) KlyroPurpleSoft else KlyroTextPrimary,
+      color = if (accent) MaterialTheme.colorScheme.primarySoft else MaterialTheme.colorScheme.onSurface,
     )
   }
 }
@@ -739,13 +741,13 @@ private fun CropSliderRow(
       Text(
         text = label,
         style = MaterialTheme.typography.bodySmall,
-        color = KlyroTextSecondary,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       Text(
         text = valueLabel,
         fontFamily = KlyroMonoFontFamily,
         style = MaterialTheme.typography.labelMedium,
-        color = KlyroPurpleSoft,
+        color = MaterialTheme.colorScheme.primarySoft,
       )
     }
     Slider(
@@ -754,9 +756,9 @@ private fun CropSliderRow(
       valueRange = valueRange,
       colors =
         SliderDefaults.colors(
-          thumbColor = KlyroPurpleSoft,
-          activeTrackColor = KlyroPurple,
-          inactiveTrackColor = KlyroSurfaceHighest,
+          thumbColor = MaterialTheme.colorScheme.primarySoft,
+          activeTrackColor = MaterialTheme.colorScheme.primary,
+          inactiveTrackColor = MaterialTheme.colorScheme.surfaceHighest,
         ),
     )
   }

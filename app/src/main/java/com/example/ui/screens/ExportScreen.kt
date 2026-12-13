@@ -50,24 +50,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.model.ExportStage
 import com.example.model.ExportState
-import com.example.ui.components.KlyroPrimaryButton
-import com.example.ui.components.KlyroSecondaryButton
-import com.example.ui.components.KlyroStudioCard
+import com.example.ui.components.@@PRIMARY@@
+import com.example.ui.components.KlyroButton
+import com.example.ui.components.@@SECONDARY@@
+import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroTopBar
 import com.example.ui.components.PrototypeNoticeBanner
-import com.example.ui.theme.KlyroCoral
-import com.example.ui.theme.KlyroMint
-import com.example.ui.theme.KlyroMintContainer
+import com.example.ui.theme.MaterialTheme.colorScheme.error
+import com.example.ui.theme.MaterialTheme.colorScheme.tertiary
+import com.example.ui.theme.MaterialTheme.colorScheme.tertiaryContainer
 import com.example.ui.theme.KlyroMonoFontFamily
-import com.example.ui.theme.KlyroOutline
-import com.example.ui.theme.KlyroPurple
-import com.example.ui.theme.KlyroPurpleContainer
-import com.example.ui.theme.KlyroPurpleSoft
-import com.example.ui.theme.KlyroSurfaceHighest
-import com.example.ui.theme.KlyroTextMuted
-import com.example.ui.theme.KlyroTextPrimary
-import com.example.ui.theme.KlyroTextSecondary
-import com.example.ui.theme.KlyroVoid
+import com.example.ui.theme.MaterialTheme.colorScheme.outline
+import com.example.ui.theme.MaterialTheme.colorScheme.primary
+import com.example.ui.theme.MaterialTheme.colorScheme.primaryContainer
+import com.example.ui.theme.MaterialTheme.colorScheme.primarySoft
+import com.example.ui.theme.MaterialTheme.colorScheme.surfaceHighest
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurface
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
+import com.example.ui.theme.MaterialTheme.colorScheme.background
 
 @Composable
 fun ExportScreen(
@@ -88,7 +89,7 @@ fun ExportScreen(
   val isComplete = state.stage == ExportStage.COMPLETED
 
   Scaffold(
-    containerColor = KlyroVoid,
+    containerColor = com.example.ui.theme.LocalKlyroThemeSpec.current.background,
     contentWindowInsets = WindowInsets(0, 0, 0, 0),
     topBar = {
       KlyroTopBar(
@@ -113,7 +114,7 @@ fun ExportScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
         // Export Progress Card
-        KlyroStudioCard(highlighted = isComplete || isRunning) {
+        KlyroCard() {
           Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -126,11 +127,11 @@ fun ExportScreen(
                 progress = { animatedProgress },
                 color =
                   when (state.stage) {
-                    ExportStage.COMPLETED -> KlyroMint
-                    ExportStage.CANCELLED -> KlyroCoral
-                    else -> KlyroPurple
+                    ExportStage.COMPLETED -> MaterialTheme.colorScheme.tertiary
+                    ExportStage.CANCELLED -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.primary
                   },
-                trackColor = KlyroSurfaceHighest,
+                trackColor = MaterialTheme.colorScheme.surfaceHighest,
                 strokeWidth = 6.dp,
                 strokeCap = StrokeCap.Round,
                 modifier = Modifier.fillMaxSize(),
@@ -139,7 +140,7 @@ fun ExportScreen(
                 Icon(
                   imageVector = Icons.Rounded.CheckCircle,
                   contentDescription = "Export preview complete",
-                  tint = KlyroMint,
+                  tint = MaterialTheme.colorScheme.tertiary,
                   modifier = Modifier.size(38.dp),
                 )
               } else {
@@ -148,7 +149,7 @@ fun ExportScreen(
                   fontFamily = KlyroMonoFontFamily,
                   fontWeight = FontWeight.Bold,
                   style = MaterialTheme.typography.titleLarge,
-                  color = KlyroTextPrimary,
+                  color = MaterialTheme.colorScheme.onSurface,
                 )
               }
             }
@@ -160,9 +161,9 @@ fun ExportScreen(
               style = MaterialTheme.typography.titleLarge,
               color =
                 when (state.stage) {
-                  ExportStage.COMPLETED -> KlyroMint
-                  ExportStage.CANCELLED -> KlyroCoral
-                  else -> KlyroTextPrimary
+                  ExportStage.COMPLETED -> MaterialTheme.colorScheme.tertiary
+                  ExportStage.CANCELLED -> MaterialTheme.colorScheme.error
+                  else -> MaterialTheme.colorScheme.onSurface
                 },
             )
             Spacer(modifier = Modifier.height(4.dp))
@@ -170,36 +171,26 @@ fun ExportScreen(
               text = state.fileName,
               fontFamily = KlyroMonoFontFamily,
               style = MaterialTheme.typography.bodySmall,
-              color = KlyroPurpleSoft,
+              color = MaterialTheme.colorScheme.primarySoft,
             )
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            LinearProgressIndicator(
-              progress = { animatedProgress },
-              color =
-                when (state.stage) {
-                  ExportStage.COMPLETED -> KlyroMint
-                  ExportStage.CANCELLED -> KlyroCoral
-                  else -> KlyroPurple
-                },
-              trackColor = KlyroSurfaceHighest,
-              strokeCap = StrokeCap.Round,
-              modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
-            )
+            com.example.ui.components.KlyroProgressBar(progress = animatedProgress, modifier = Modifier.fillMaxWidth())
 
             Spacer(modifier = Modifier.height(14.dp))
 
             if (isRunning) {
-              KlyroSecondaryButton(
+              KlyroButton(
+                outlined = true,
                 text = "Cancel Export",
                 icon = Icons.Rounded.Close,
-                isDestructive = true,
                 onClick = onCancelExport,
                 modifier = Modifier.fillMaxWidth().testTag("export_cancel_button"),
               )
             } else if (state.stage == ExportStage.CANCELLED || state.stage == ExportStage.IDLE) {
-              KlyroSecondaryButton(
+              KlyroButton(
+                outlined = true,
                 text = "Retry Export",
                 icon = Icons.Rounded.Refresh,
                 onClick = onRetryExport,
@@ -210,11 +201,11 @@ fun ExportScreen(
         }
 
         // Render Spec Summary
-        KlyroStudioCard {
+        KlyroCard {
           Text(
             text = "Render Specification",
             style = MaterialTheme.typography.titleMedium,
-            color = KlyroTextPrimary,
+            color = MaterialTheme.colorScheme.onSurface,
           )
           Spacer(modifier = Modifier.height(10.dp))
           SpecRow("Aspect Ratio", state.aspectRatio.label)
@@ -224,7 +215,7 @@ fun ExportScreen(
         }
 
         // Destination: Save to Movies/KLYRO & Share Video
-        KlyroStudioCard {
+        KlyroCard {
           Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -234,13 +225,13 @@ fun ExportScreen(
                 Modifier
                   .size(38.dp)
                   .clip(RoundedCornerShape(10.dp))
-                  .background(KlyroPurpleContainer),
+                  .background(MaterialTheme.colorScheme.primaryContainer),
               contentAlignment = Alignment.Center,
             ) {
               Icon(
                 imageVector = Icons.Rounded.Folder,
                 contentDescription = null,
-                tint = KlyroPurpleSoft,
+                tint = MaterialTheme.colorScheme.primarySoft,
                 modifier = Modifier.size(20.dp),
               )
             }
@@ -249,13 +240,13 @@ fun ExportScreen(
               Text(
                 text = "Save to Movies/KLYRO",
                 style = MaterialTheme.typography.titleMedium,
-                color = KlyroTextPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
               )
               Text(
                 text = state.targetPath,
                 fontFamily = KlyroMonoFontFamily,
                 style = MaterialTheme.typography.bodySmall,
-                color = KlyroTextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
           }
@@ -265,8 +256,8 @@ fun ExportScreen(
           if (state.savedToMoviesFolder) {
             Surface(
               shape = RoundedCornerShape(12.dp),
-              color = KlyroMintContainer,
-              border = BorderStroke(1.dp, KlyroMint.copy(alpha = 0.45f)),
+              color = MaterialTheme.colorScheme.tertiaryContainer,
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)),
             ) {
               Row(
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -276,19 +267,19 @@ fun ExportScreen(
                 Icon(
                   imageVector = Icons.Rounded.CheckCircle,
                   contentDescription = "Saved",
-                  tint = KlyroMint,
+                  tint = MaterialTheme.colorScheme.tertiary,
                   modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                   text = "Saved to Movies/KLYRO",
                   style = MaterialTheme.typography.labelLarge,
-                  color = KlyroMint,
+                  color = MaterialTheme.colorScheme.tertiary,
                 )
               }
             }
           } else {
-            KlyroPrimaryButton(
+            KlyroButton(
               text = "Save video to Movies/KLYRO",
               icon = Icons.Rounded.SaveAlt,
               enabled = isComplete,
@@ -303,7 +294,8 @@ fun ExportScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            KlyroSecondaryButton(
+            KlyroButton(
+              outlined = true,
               text = if (state.shareTriggered) "Share Opened" else "Share Video",
               icon = Icons.Rounded.Share,
               enabled = isComplete,
@@ -327,7 +319,8 @@ fun ExportScreen(
               },
               modifier = Modifier.weight(1f).testTag("share_video_button"),
             )
-            KlyroSecondaryButton(
+            KlyroButton(
+              outlined = true,
               text = "Home",
               icon = Icons.Rounded.Home,
               onClick = onBackHome,
@@ -350,13 +343,13 @@ private fun SpecRow(label: String, value: String) {
     Text(
       text = label,
       style = MaterialTheme.typography.bodySmall,
-      color = KlyroTextMuted,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Text(
       text = value,
       fontFamily = KlyroMonoFontFamily,
       style = MaterialTheme.typography.bodySmall,
-      color = KlyroTextPrimary,
+      color = MaterialTheme.colorScheme.onSurface,
     )
   }
 }

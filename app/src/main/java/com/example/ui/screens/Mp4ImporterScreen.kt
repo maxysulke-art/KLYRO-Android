@@ -37,13 +37,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.model.Mp4ImporterState
 import com.example.model.TaskProgressStatus
-import com.example.ui.components.KlyroPrimaryButton
-import com.example.ui.components.KlyroSecondaryButton
-import com.example.ui.components.KlyroStudioCard
+import com.example.ui.components.@@PRIMARY@@
+import com.example.ui.components.KlyroButton
+import com.example.ui.components.@@SECONDARY@@
+import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroTopBar
-import com.example.ui.theme.KlyroTextPrimary
-import com.example.ui.theme.KlyroTextSecondary
-import com.example.ui.theme.KlyroVoid
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurface
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
+import com.example.ui.theme.MaterialTheme.colorScheme.background
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -73,7 +74,7 @@ fun Mp4ImporterScreen(
     }
   }
   Scaffold(
-    containerColor = KlyroVoid,
+    containerColor = com.example.ui.theme.LocalKlyroThemeSpec.current.background,
     contentWindowInsets = WindowInsets(0, 0, 0, 0),
     topBar = { KlyroTopBar(title = "MP4 Importer", subtitle = "DEVICE VIDEO IMPORT", onBack = onBack) },
   ) { innerPadding ->
@@ -81,42 +82,42 @@ fun Mp4ImporterScreen(
       Column(Modifier.fillMaxSize().widthIn(max = 600.dp).verticalScroll(rememberScrollState())
         .navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        KlyroStudioCard {
-          Text("Import a video from your device", style = MaterialTheme.typography.titleMedium, color = KlyroTextPrimary)
+        KlyroCard {
+          Text("Import a video from your device", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
           Spacer(Modifier.height(8.dp))
           Text("Choose a local video. KLYRO reads its real duration, resolution, file size and preview frame.",
-            style = MaterialTheme.typography.bodySmall, color = KlyroTextSecondary)
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Spacer(Modifier.height(16.dp))
-          KlyroPrimaryButton(text = "Choose video", icon = Icons.Rounded.VideoLibrary,
+          KlyroButton(text = "Choose video", icon = Icons.Rounded.VideoLibrary,
             onClick = { picker.launch(arrayOf("video/*")) },
             modifier = Modifier.fillMaxWidth().testTag("mp4_import_button"))
         }
         if (state.status == TaskProgressStatus.RUNNING) {
-          KlyroStudioCard {
-            Text("Reading video metadata…", color = KlyroTextPrimary)
+          KlyroCard {
+            Text("Reading video metadata…", color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(8.dp))
-            Text("The original file is not copied or re-encoded during import.", color = KlyroTextSecondary)
+            Text("The original file is not copied or re-encoded during import.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
-            KlyroSecondaryButton(text = "Cancel", icon = Icons.Rounded.VideoLibrary, onClick = onCancelImport,
+            @@SECONDARY@@(text = "Cancel", icon = Icons.Rounded.VideoLibrary, onClick = onCancelImport,
               modifier = Modifier.fillMaxWidth().testTag("mp4_cancel_button"))
           }
         }
         if (state.status == TaskProgressStatus.FAILED || state.status == TaskProgressStatus.CANCELLED) {
-          KlyroStudioCard { Text(state.statusMessage, color = MaterialTheme.colorScheme.error) }
+          KlyroCard { Text(state.statusMessage, color = MaterialTheme.colorScheme.error) }
         }
         if (state.status == TaskProgressStatus.COMPLETED) {
-          KlyroStudioCard(highlighted = true) {
-            Text("Selected video", style = MaterialTheme.typography.titleMedium, color = KlyroTextPrimary)
+          KlyroCard() {
+            Text("Selected video", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(10.dp))
             thumbnail?.let { frame ->
               Image(frame.asImageBitmap(), contentDescription = "Selected video thumbnail",
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp)))
               Spacer(Modifier.height(10.dp))
             }
-            Text(state.statusMessage, color = KlyroTextSecondary)
-            Text("File size: ${state.downloadedMb}", color = KlyroTextSecondary)
+            Text(state.statusMessage, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("File size: ${state.downloadedMb}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(14.dp))
-            KlyroSecondaryButton(text = "Open in Local Video Editor", icon = Icons.Rounded.VideoLibrary,
+            @@SECONDARY@@(text = "Open in Local Video Editor", icon = Icons.Rounded.VideoLibrary,
               onClick = onOpenInEditor, modifier = Modifier.fillMaxWidth().testTag("mp4_open_editor_button"))
           }
         }

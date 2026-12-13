@@ -61,21 +61,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.RecentProject
-import com.example.ui.components.KlyroStudioCard
+import com.example.ui.components.KlyroCard
+import com.example.ui.components.KlyroButton
 import com.example.ui.components.KlyroTopBar
-import com.example.ui.theme.KlyroCharcoal
+import com.example.ui.theme.MaterialTheme.colorScheme.background
 import com.example.ui.theme.KlyroMonoFontFamily
-import com.example.ui.theme.KlyroOutline
-import com.example.ui.theme.KlyroPurple
-import com.example.ui.theme.KlyroPurpleContainer
-import com.example.ui.theme.KlyroPurpleDeep
-import com.example.ui.theme.KlyroPurpleSoft
-import com.example.ui.theme.KlyroSurface
-import com.example.ui.theme.KlyroSurfaceElevated
-import com.example.ui.theme.KlyroTextMuted
-import com.example.ui.theme.KlyroTextPrimary
-import com.example.ui.theme.KlyroTextSecondary
-import com.example.ui.theme.KlyroVoid
+import com.example.ui.theme.MaterialTheme.colorScheme.outline
+import com.example.ui.theme.MaterialTheme.colorScheme.primary
+import com.example.ui.theme.MaterialTheme.colorScheme.primaryContainer
+import com.example.ui.theme.MaterialTheme.colorScheme.primaryDeep
+import com.example.ui.theme.MaterialTheme.colorScheme.primarySoft
+import com.example.ui.theme.MaterialTheme.colorScheme.surface
+import com.example.ui.theme.MaterialTheme.colorScheme.surfaceElevated
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurface
+import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
+import com.example.ui.theme.MaterialTheme.colorScheme.background
 
 @Composable
 fun HomeScreen(
@@ -102,7 +103,7 @@ fun HomeScreen(
     else com.example.viewmodel.RecentDownloadsRefresh.request()
   }
   Scaffold(
-    containerColor = KlyroVoid,
+    containerColor = com.example.ui.theme.LocalKlyroThemeSpec.current.background,
     contentWindowInsets = WindowInsets(0, 0, 0, 0),
     topBar = { KlyroTopBar(title = "KLYRO", subtitle = "MOBILE VIDEO STUDIO", trailingBadgeText = "KLYRO", onSettings = onOpenAppearance) },
   ) { innerPadding ->
@@ -116,34 +117,34 @@ fun HomeScreen(
         item {
           Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-              Text("Studio Tools", style = MaterialTheme.typography.titleLarge, color = KlyroTextPrimary)
-              Text("4 WORKFLOWS", style = MaterialTheme.typography.labelSmall, color = KlyroPurpleSoft)
+              com.example.ui.components.KlyroSectionHeader(title = "Studio Tools")
+              Text("4 WORKFLOWS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primarySoft)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-              ToolLaunchCard("YouTube Planner", "Plan & link timestamps", "PLAN", Icons.Rounded.Schedule, KlyroPurple, onNavigateToYouTubePlanner, Modifier.weight(1f).testTag("tool_youtube_planner"))
-              ToolLaunchCard("YouTube Downloader", "Download videos & clips", "FETCH", Icons.Rounded.Bolt, KlyroPurpleSoft, onNavigateToDownloader, Modifier.weight(1f).testTag("tool_youtube_downloader"))
+              ToolLaunchCard("YouTube Planner", "Plan & link timestamps", "PLAN", Icons.Rounded.Schedule, MaterialTheme.colorScheme.primary, onNavigateToYouTubePlanner, Modifier.weight(1f).testTag("tool_youtube_planner"))
+              ToolLaunchCard("YouTube Downloader", "Download videos & clips", "FETCH", Icons.Rounded.Bolt, MaterialTheme.colorScheme.primarySoft, onNavigateToDownloader, Modifier.weight(1f).testTag("tool_youtube_downloader"))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-              ToolLaunchCard("MP4 Importer", "Direct stream ingest", "URL", Icons.Rounded.Link, KlyroPurpleSoft, onNavigateToMp4Importer, Modifier.weight(1f).testTag("tool_mp4_importer"))
-              ToolLaunchCard("Local Video Editor", "Trim, crop & ratio", "CUT", Icons.Rounded.ContentCut, KlyroPurple, onNavigateToEditor, Modifier.weight(1f).testTag("tool_local_editor"), highlighted = true)
+              ToolLaunchCard("MP4 Importer", "Direct stream ingest", "URL", Icons.Rounded.Link, MaterialTheme.colorScheme.primarySoft, onNavigateToMp4Importer, Modifier.weight(1f).testTag("tool_mp4_importer"))
+              ToolLaunchCard("Local Video Editor", "Trim, crop & ratio", "CUT", Icons.Rounded.ContentCut, MaterialTheme.colorScheme.primary, onNavigateToEditor, Modifier.weight(1f).testTag("tool_local_editor"), )
             }
           }
         }
         item {
           Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Recent Downloads", style = MaterialTheme.typography.titleLarge, color = KlyroTextPrimary)
-            Surface(shape = RoundedCornerShape(50), color = KlyroSurfaceElevated, border = BorderStroke(1.dp, KlyroOutline)) {
-              Text("${recentProjects.size} VIDEOS", style = MaterialTheme.typography.labelSmall, color = KlyroTextSecondary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+            Text("Recent Downloads", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceElevated, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+              Text("${recentProjects.size} VIDEOS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
             }
           }
         }
         if (recentProjects.isEmpty()) {
           item {
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = KlyroSurface, border = BorderStroke(1.dp, KlyroOutline)) {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
               Column(Modifier.fillMaxWidth().padding(vertical = 28.dp, horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.Download, contentDescription = null, tint = KlyroPurpleSoft, modifier = Modifier.size(30.dp))
-                Text("No downloads yet", style = MaterialTheme.typography.titleMedium, color = KlyroTextPrimary)
-                Text("Videos saved to Movies/KLYRO will appear here.", style = MaterialTheme.typography.bodySmall, color = KlyroTextSecondary)
+                Icon(Icons.Rounded.Download, contentDescription = null, tint = MaterialTheme.colorScheme.primarySoft, modifier = Modifier.size(30.dp))
+                Text("No downloads yet", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text("Videos saved to Movies/KLYRO will appear here.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
             }
           }
@@ -162,8 +163,8 @@ private fun StudioHeroCard(onQuickLaunchEditor: () -> Unit) {
   Surface(
     modifier = Modifier.fillMaxWidth(),
     shape = RoundedCornerShape(22.dp),
-    color = KlyroCharcoal,
-    border = BorderStroke(1.dp, KlyroPurple.copy(alpha = 0.42f)),
+    color = MaterialTheme.colorScheme.background,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)),
   ) {
     Box(modifier = Modifier.fillMaxWidth()) {
       Image(
@@ -181,9 +182,9 @@ private fun StudioHeroCard(onQuickLaunchEditor: () -> Unit) {
               Brush.horizontalGradient(
                 colors =
                   listOf(
-                    KlyroVoid.copy(alpha = 0.94f),
-                    KlyroPurpleContainer.copy(alpha = 0.72f),
-                    KlyroVoid.copy(alpha = 0.85f),
+                    MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                    MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
                   )
               )
             )
@@ -200,8 +201,8 @@ private fun StudioHeroCard(onQuickLaunchEditor: () -> Unit) {
         ) {
           Surface(
             shape = RoundedCornerShape(50),
-            color = KlyroPurple.copy(alpha = 0.18f),
-            border = BorderStroke(1.dp, KlyroPurple.copy(alpha = 0.45f)),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
           ) {
             Row(
               verticalAlignment = Alignment.CenterVertically,
@@ -210,14 +211,14 @@ private fun StudioHeroCard(onQuickLaunchEditor: () -> Unit) {
               Icon(
                 imageVector = Icons.Rounded.MovieCreation,
                 contentDescription = null,
-                tint = KlyroPurpleSoft,
+                tint = MaterialTheme.colorScheme.primarySoft,
                 modifier = Modifier.size(14.dp),
               )
               Spacer(modifier = Modifier.width(6.dp))
               Text(
                 text = "CREATOR PIPELINE",
                 style = MaterialTheme.typography.labelSmall,
-                color = KlyroPurpleSoft,
+                color = MaterialTheme.colorScheme.primarySoft,
               )
             }
           }
@@ -226,7 +227,7 @@ private fun StudioHeroCard(onQuickLaunchEditor: () -> Unit) {
             text = "PLAN → FETCH → CUT",
             fontFamily = KlyroMonoFontFamily,
             style = MaterialTheme.typography.labelSmall,
-            color = KlyroTextMuted,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
 
@@ -234,19 +235,19 @@ private fun StudioHeroCard(onQuickLaunchEditor: () -> Unit) {
           Text(
             text = "Precision mobile cuts in charcoal & violet.",
             style = MaterialTheme.typography.headlineSmall,
-            color = KlyroTextPrimary,
+            color = MaterialTheme.colorScheme.onSurface,
           )
           Text(
             text = "Plan YouTube segments, stage MP4 streams, and trim/crop for 9:16, 16:9, or 1:1.",
             style = MaterialTheme.typography.bodyMedium,
-            color = KlyroTextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
 
         Surface(
           onClick = onQuickLaunchEditor,
           shape = RoundedCornerShape(14.dp),
-          color = KlyroPurple,
+          color = MaterialTheme.colorScheme.primary,
           modifier = Modifier.testTag("hero_launch_editor_button"),
         ) {
           Row(
@@ -256,7 +257,7 @@ private fun StudioHeroCard(onQuickLaunchEditor: () -> Unit) {
             Icon(
               imageVector = Icons.Rounded.ContentCut,
               contentDescription = null,
-              tint = KlyroVoid,
+              tint = MaterialTheme.colorScheme.background,
               modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -264,13 +265,13 @@ private fun StudioHeroCard(onQuickLaunchEditor: () -> Unit) {
               text = "Open Studio Timeline",
               style = MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.Bold,
-              color = KlyroVoid,
+              color = MaterialTheme.colorScheme.background,
             )
             Spacer(modifier = Modifier.width(6.dp))
             Icon(
               imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
               contentDescription = null,
-              tint = KlyroVoid,
+              tint = MaterialTheme.colorScheme.background,
               modifier = Modifier.size(16.dp),
             )
           }
@@ -295,11 +296,11 @@ private fun ToolLaunchCard(
     onClick = onClick,
     modifier = modifier.height(148.dp),
     shape = RoundedCornerShape(20.dp),
-    color = KlyroSurface,
+    color = MaterialTheme.colorScheme.surface,
     border =
       BorderStroke(
         width = 1.dp,
-        color = if (highlighted) KlyroPurple.copy(alpha = 0.55f) else KlyroOutline,
+        color = if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline,
       ),
   ) {
     Column(
@@ -310,9 +311,9 @@ private fun ToolLaunchCard(
             Brush.verticalGradient(
               colors =
                 if (highlighted) {
-                  listOf(KlyroPurpleContainer.copy(alpha = 0.5f), KlyroSurface)
+                  listOf(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f), MaterialTheme.colorScheme.surface)
                 } else {
-                  listOf(KlyroSurfaceElevated.copy(alpha = 0.45f), KlyroSurface)
+                  listOf(MaterialTheme.colorScheme.surfaceElevated.copy(alpha = 0.45f), MaterialTheme.colorScheme.surface)
                 }
             )
           )
@@ -331,7 +332,7 @@ private fun ToolLaunchCard(
               .clip(RoundedCornerShape(12.dp))
               .background(
                 Brush.linearGradient(
-                  listOf(accentColor.copy(alpha = 0.22f), KlyroPurpleDeep.copy(alpha = 0.12f))
+                  listOf(accentColor.copy(alpha = 0.22f), MaterialTheme.colorScheme.primaryDeep.copy(alpha = 0.12f))
                 )
               )
               .border(1.dp, accentColor.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
@@ -347,13 +348,13 @@ private fun ToolLaunchCard(
 
         Surface(
           shape = RoundedCornerShape(6.dp),
-          color = KlyroVoid.copy(alpha = 0.7f),
-          border = BorderStroke(1.dp, KlyroOutline),
+          color = MaterialTheme.colorScheme.background.copy(alpha = 0.7f),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         ) {
           Text(
             text = tag,
             style = MaterialTheme.typography.labelSmall,
-            color = KlyroTextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
           )
         }
@@ -363,14 +364,14 @@ private fun ToolLaunchCard(
         Text(
           text = title,
           style = MaterialTheme.typography.titleMedium,
-          color = KlyroTextPrimary,
+          color = MaterialTheme.colorScheme.onSurface,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
         Text(
           text = subtitle,
           style = MaterialTheme.typography.bodySmall,
-          color = KlyroTextSecondary,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
@@ -397,20 +398,20 @@ private fun RecentProjectCard(project: RecentProject, onEdit: () -> Unit) {
     }
   }
   val thumbnail = thumbnailState.value
-  KlyroStudioCard(modifier = Modifier.clip(RoundedCornerShape(20.dp)).testTag("recent_project_${project.id.hashCode()}"), contentPadding = PaddingValues(12.dp)) {
+  KlyroCard(modifier = Modifier.clip(RoundedCornerShape(20.dp)).testTag("recent_project_${project.id.hashCode()}"), contentPadding = PaddingValues(12.dp)) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(112.dp).height(72.dp).clip(RoundedCornerShape(12.dp)).background(KlyroVoid), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(112.dp).height(72.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
           if (thumbnail != null) Image(bitmap = thumbnail.asImageBitmap(), contentDescription = project.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-          else Icon(Icons.Rounded.MovieCreation, contentDescription = null, tint = KlyroTextMuted, modifier = Modifier.size(28.dp))
-          Surface(shape = RoundedCornerShape(6.dp), color = KlyroVoid.copy(alpha = 0.88f), modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)) {
-            Text("%02d:%02d".format(project.durationSeconds / 60, project.durationSeconds % 60), style = MaterialTheme.typography.labelSmall, color = KlyroTextPrimary, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
+          else Icon(Icons.Rounded.MovieCreation, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
+          Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.background.copy(alpha = 0.88f), modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)) {
+            Text("%02d:%02d".format(project.durationSeconds / 60, project.durationSeconds % 60), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
           }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Text(project.title, style = MaterialTheme.typography.titleMedium, color = KlyroTextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-          Text(project.updatedAt, style = MaterialTheme.typography.bodySmall, color = KlyroTextSecondary)
+          Text(project.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+          Text(project.updatedAt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             MetaTag(project.resolution)
             MetaTag(project.fileSizeLabel)
@@ -437,13 +438,13 @@ private fun RecentProjectCard(project: RecentProject, onEdit: () -> Unit) {
 private fun MetaTag(label: String) {
   Surface(
     shape = RoundedCornerShape(6.dp),
-    color = KlyroVoid.copy(alpha = 0.75f),
-    border = BorderStroke(1.dp, KlyroOutline),
+    color = MaterialTheme.colorScheme.background.copy(alpha = 0.75f),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
   ) {
     Text(
       text = label,
       style = MaterialTheme.typography.labelSmall,
-      color = KlyroTextSecondary,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
     )
   }
