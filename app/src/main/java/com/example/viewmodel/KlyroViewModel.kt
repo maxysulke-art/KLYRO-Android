@@ -1,7 +1,11 @@
 package com.example.viewmodel
 
 import android.app.Application
+import android.content.Intent
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.provider.OpenableColumns
+import java.util.Locale
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
@@ -72,6 +76,10 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
 
   private var downloaderJob: Job? = null
   private var mp4Job: Job? = null
+  private var importedVideoUri: Uri? = null
+  private var importedVideoDurationSeconds: Int = 0
+  private var importedVideoName: String = ""
+  private var importedVideoResolution: String = ""
   private var playbackJob: Job? = null
   private var exportJob: Job? = null
 
@@ -467,71 +475,80 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
     else "%02d:%02d".format(safe / 60L, safe % 60L)
   }
 
-  // --- MP4 Importer ---
+  // --- MP4 Importer: Android document picker ---
 
-  fun updateMp4Url(url: String) {
-    _mp4State.update { it.copy(urlInput = url) }
+  fun updateMp4Url(uriString: String) {
+    _mp4State.update { it.copy(urlInput = uriString) }
   }
 
   fun startMp4Import() {
-    if (_mp4State.value.urlInput.isBlank()) return
+    val uri = runCatching { Uri.parse(_mp4State.value.urlInput) }.getOrNull()
+    if (uri == null || uri.scheme != "content") {
+      _mp4State.update { it.copy(status = TaskProgressStatus.FAILED, statusMessage = "Select a video from your device.") }
+      return
+    }
     mp4Job?.cancel()
-    mp4Job =
-      viewModelScope.launch {
-        _mp4State.update {
-          it.copy(
-            status = TaskProgressStatus.RUNNING,
-            progress = 0.05f,
-            downloadedMb = "3.2 MB",
-            statusMessage = "Connecting to MP4 source (preview simulation)…",
-          )
-        }
-        val steps = 20
-        for (i in 1..steps) {
-          delay(110L)
-          val pct = i / steps.toFloat()
-          _mp4State.update {
-            it.copy(
-              progress = pct,
-              downloadedMb = "%.1f MB".format(pct * 64.8f),
-              statusMessage =
-                if (pct < 0.85f) "Buffering direct MP4 stream…" else "Validating MOOV atom & frames…",
-            )
+    _mp4State.update { it.copy(status = TaskProgressStatus.RUNNING, progress = 0f, statusMessage = "Reading selected video metadata…") }
+    mp4Job = viewModelScope.launch(Dispatchers.IO) {
+      val context = getApplication<Application>()
+      try {
+        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        var displayName = "Selected video"
+        var fileSize = -1L
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+          if (cursor.moveToFirst()) {
+            val nameColumn = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            val sizeColumn = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (nameColumn >= 0) displayName = cursor.getString(nameColumn) ?: displayName
+            if (sizeColumn >= 0 && !cursor.isNull(sizeColumn)) fileSize = cursor.getLong(sizeColumn)
           }
         }
-        _mp4State.update {
-          it.copy(
-            status = TaskProgressStatus.COMPLETED,
-            progress = 1f,
-            downloadedMb = "64.8 MB",
-            statusMessage = "MP4 preview imported • Connect native OkHttp/MediaStore for live files",
-          )
-        }
+        if (fileSize < 0L) fileSize = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+        val retriever = MediaMetadataRetriever()
+        val metadata = try {
+          retriever.setDataSource(context, uri)
+          val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+            ?: error("The selected file has no readable video duration.")
+          val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+          val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+          val frame = runCatching { retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }.getOrNull()
+          Triple(durationMs, "$width×$height", frame)
+        } finally { retriever.release() }
+        val durationSeconds = (metadata.first / 1000L).toInt().coerceAtLeast(1)
+        val sizeLabel = if (fileSize >= 0L) String.format(Locale.US, "%.1f MB", fileSize / 1048576.0) else "Size unavailable"
+        importedVideoUri = uri
+        importedVideoDurationSeconds = durationSeconds
+        importedVideoName = displayName
+        importedVideoResolution = metadata.second
+        _mp4State.update { it.copy(status = TaskProgressStatus.COMPLETED, progress = 1f,
+          downloadedMb = sizeLabel, totalMb = sizeLabel,
+          statusMessage = "$displayName • ${formatVideoDuration(durationSeconds)} • ${metadata.second}") }
+      } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+      } catch (error: Exception) {
+        _mp4State.update { it.copy(status = TaskProgressStatus.FAILED, progress = 0f,
+          statusMessage = error.message?.takeIf(String::isNotBlank) ?: "Could not read the selected video.") }
       }
+    }
   }
 
   fun cancelMp4Import() {
     mp4Job?.cancel()
-    _mp4State.update {
-      it.copy(
-        status = TaskProgressStatus.CANCELLED,
-        progress = 0f,
-        downloadedMb = "0.0 MB",
-        statusMessage = "MP4 import cancelled",
-      )
-    }
+    _mp4State.update { it.copy(status = TaskProgressStatus.CANCELLED, progress = 0f, statusMessage = "Video selection cancelled.") }
   }
 
   fun loadMp4ResultIntoEditor() {
-    val fileName =
-      _mp4State.value.urlInput.substringAfterLast("/").substringBefore("?").ifBlank {
-        "Imported_Stream.mp4"
-      }
+    val uri = importedVideoUri ?: return
+    val duration = importedVideoDurationSeconds.coerceAtLeast(1)
     _editorState.update {
       LocalEditorState(
-        clipTitle = fileName,
-        sourceDescription = "Direct MP4 Preview • 1080p • 64.8 MB",
-        previewRes = R.drawable.img_preview_alpine_drone_1797077793773,
+        clipTitle = importedVideoName.ifBlank { "Imported video" },
+        sourceDescription = "Device video • $importedVideoResolution",
+        pickedVideoUri = uri.toString(),
+        totalDurationSeconds = duration,
+        trimStartSeconds = 0f,
+        trimEndSeconds = duration.toFloat(),
+        playheadSeconds = 0f,
       )
     }
   }
