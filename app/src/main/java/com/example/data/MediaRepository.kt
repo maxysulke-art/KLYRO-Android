@@ -27,6 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -37,6 +38,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 class MediaRepository(private val context: Context) {
+    private val exportTimeoutMs = 30L * 60L * 1000L
 
     suspend fun downloadDirectMp4(
         rawUrl: String,
@@ -288,7 +290,8 @@ class MediaRepository(private val context: Context) {
             .setEffects(Effects(emptyList(), videoEffects))
             .build()
 
-        suspendCancellableCoroutine { continuation ->
+        withTimeout(exportTimeoutMs) {
+            suspendCancellableCoroutine { continuation ->
             var finished = false
             val transformer = Transformer.Builder(context)
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
@@ -296,6 +299,11 @@ class MediaRepository(private val context: Context) {
                 .addListener(object : Transformer.Listener {
                     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                         if (finished) return
+                        if (!outFile.isFile || outFile.length() <= 0L) {
+                            finished = true
+                            continuation.resumeWithException(IOException("Media3 completed without producing a valid video file."))
+                            return
+                        }
                         finished = true
                         onProgress(1f)
                         continuation.resume(
@@ -345,6 +353,7 @@ class MediaRepository(private val context: Context) {
                 }
             }
             handler.post(pollRunnable)
+            }
         }
     }
 
@@ -377,7 +386,9 @@ class MediaRepository(private val context: Context) {
                 val completedValues = ContentValues().apply {
                     put(MediaStore.Video.Media.IS_PENDING, 0)
                 }
-                resolver.update(uri, completedValues, null, null)
+                if (resolver.update(uri, completedValues, null, null) <= 0) {
+                    throw IOException("The video was copied, but Android could not finalize it in the gallery.")
+                }
                 "Saved $fileName to Movies/KLYRO."
             } catch (e: Exception) {
                 resolver.delete(uri, null, null)
@@ -389,9 +400,16 @@ class MediaRepository(private val context: Context) {
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
                 "KLYRO"
             )
-            if (!moviesDir.exists()) moviesDir.mkdirs()
+            if (!moviesDir.exists() && !moviesDir.mkdirs()) {
+                throw IOException("Could not create Movies/KLYRO.")
+            }
             val destFile = File(moviesDir, fileName)
-            sourceFile.copyTo(destFile, overwrite = true)
+            try {
+                sourceFile.copyTo(destFile, overwrite = true)
+            } catch (failure: Exception) {
+                destFile.delete()
+                throw failure
+            }
             MediaScannerConnection.scanFile(
                 context,
                 arrayOf(destFile.absolutePath),
