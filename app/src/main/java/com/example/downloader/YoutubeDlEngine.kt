@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 data class DownloadedMedia(val uri: Uri, val fileName: String)
 
@@ -26,6 +27,17 @@ object YoutubeDlEngine {
   private val initializationMutex = Mutex()
   private val operationMutex = Mutex()
   @Volatile private var initialized = false
+  private val videoInfoCache = ConcurrentHashMap<String, VideoInfo>()
+
+  private fun cacheKey(url: String): String = Regex("(?:v=|youtu\\.be/|shorts/|embed/)([A-Za-z0-9_-]{11})")
+    .find(url)?.groupValues?.get(1) ?: url.trim()
+
+  private fun addFastExtractionOptions(request: YoutubeDLRequest): YoutubeDLRequest = request
+    .addOption("--no-playlist")
+    .addOption("--no-warnings")
+    .addOption("--geo-bypass")
+    .addOption("--socket-timeout", "10")
+    .addOption("--extractor-args", "youtube:player_client=android_vr,android")
 
   suspend fun initialize(context: Context) = withContext(Dispatchers.IO) {
     initializationMutex.withLock {
@@ -50,7 +62,13 @@ object YoutubeDlEngine {
 
   suspend fun getInfo(context: Context, url: String): VideoInfo = withContext(Dispatchers.IO) {
     initialize(context)
-    operationMutex.withLock { YoutubeDL.getInstance().getInfo(YoutubeDLRequest(url).addOption("--no-playlist")) }
+    val key = cacheKey(url)
+    videoInfoCache[key]?.let { return@withContext it }
+    operationMutex.withLock {
+      videoInfoCache[key] ?: addFastExtractionOptions(YoutubeDLRequest(url))
+        .let { YoutubeDL.getInstance().getInfo(it) }
+        .also { videoInfoCache[key] = it }
+    }
   }
 
   fun formatsFor(info: VideoInfo): List<DownloadFormat> {
@@ -101,7 +119,7 @@ object YoutubeDlEngine {
       DownloadFormat(
         id = id,
         selector = id,
-        label = "Audio Only (MP3)",
+        label = "Audio M4A",
         spec = it.ext?.uppercase() ?: "Audio",
         estimatedSize = sizeLabel(size),
         bitrateLabel = it.abr.takeIf { rate -> rate > 0 }?.let { rate -> "$rate kbps" } ?: "Audio",
@@ -143,9 +161,12 @@ object YoutubeDlEngine {
       throw IOException("Could not create the temporary download folder.")
     }
 
-    val request = YoutubeDLRequest(url)
-      .addOption("--no-playlist")
-      .addOption("--concurrent-fragments", "4")
+    val request = addFastExtractionOptions(YoutubeDLRequest(url))
+      .addOption("-N", "8")
+      .addOption("--http-chunk-size", "10M")
+      .addOption("--buffer-size", "32K")
+      .addOption("--retries", "3")
+      .addOption("--fragment-retries", "3")
       .addOption("--no-mtime")
       .addOption("--newline")
       .addOption("--progress")
@@ -155,7 +176,7 @@ object YoutubeDlEngine {
 
     if (format.isAudioOnly) {
       request.addOption("-x")
-      request.addOption("--audio-format", "mp3")
+      request.addOption("--audio-format", "m4a")
       request.addOption("--audio-quality", "0")
     } else {
       request.addOption("--merge-output-format", "mp4")
@@ -189,7 +210,7 @@ object YoutubeDlEngine {
 
   private fun publishOutput(context: Context, source: File, audioOnly: Boolean): Uri {
     val resolver = context.contentResolver
-    val mimeType = if (audioOnly) "audio/mpeg" else "video/mp4"
+    val mimeType = if (audioOnly) "audio/mp4" else "video/mp4"
     val displayName = source.name
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       val collection = if (audioOnly) {

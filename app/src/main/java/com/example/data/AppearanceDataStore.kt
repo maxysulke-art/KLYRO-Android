@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.map
 
 private val Context.appearanceDataStore: DataStore<Preferences> by preferencesDataStore(name = "klyro_appearance")
 
-data class AppearancePreferences(val themeId: String = "MINIMALISM", val colorModeId: String = "DARK")
+data class AppearancePreferences(val themeId: String = "ORION_EXPRESSIVE", val colorModeId: String = "DARK")
 
 data class SettingsPreferences(
   val downloadQuality: String = "1080p",
@@ -31,7 +31,7 @@ data class SettingsPreferences(
 class AppearanceDataStore(context: Context) {
   private val dataStore = context.applicationContext.appearanceDataStore
   val preferences: Flow<AppearancePreferences> = dataStore.data.map { values ->
-    AppearancePreferences(values[THEME_ID] ?: "MINIMALISM", values[COLOR_MODE_ID] ?: "DARK")
+    AppearancePreferences(values[THEME_ID] ?: "ORION_EXPRESSIVE", values[COLOR_MODE_ID] ?: "DARK")
   }
   val settings: Flow<SettingsPreferences> = dataStore.data.map { p ->
     SettingsPreferences(

@@ -6,13 +6,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-enum class KlyroSurfaceTreatment {
-  SOLID, GLASS, SOFT_DEPTH, CLAY, BENTO, OUTLINED, MATERIAL, FLAT, AURORA, NEON,
-  ORGANIC, NEOBRUTAL, NEUMORPHIC, LIQUID_GLASS, POP_BENTO, EDITORIAL
-}
-enum class KlyroCardDensity { COMPACT, COMFORTABLE, SPACIOUS }
+enum class KlyroSurfaceTreatment { ORGANIC }
+enum class KlyroCardDensity { COMFORTABLE, SPACIOUS }
 
-/** Structural design tokens shared by every KLYRO Compose primitive. */
 data class KlyroThemeSpec(
   val style: KlyroVisualStyle,
   val mode: KlyroColorMode,
@@ -43,9 +39,7 @@ data class KlyroThemeSpec(
 ) {
   val isLight: Boolean get() = mode == KlyroColorMode.LIGHT
   val isAmoled: Boolean get() = mode == KlyroColorMode.AMOLED
-  val isOrion: Boolean get() = style == KlyroVisualStyle.ORION_EXPRESSIVE
-  val isHardShadow: Boolean get() = style == KlyroVisualStyle.NEOBRUTALISM
-  val isGlass: Boolean get() = style == KlyroVisualStyle.LIQUID_GLASS
+  val isOrion: Boolean get() = true
 }
 
 val LocalKlyroThemeSpec = staticCompositionLocalOf {

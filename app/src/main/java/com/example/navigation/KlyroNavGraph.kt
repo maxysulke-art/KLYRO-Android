@@ -29,7 +29,6 @@ import com.example.data.AppearanceDataStore
 import com.example.ui.components.KlyroFloatingNavBar
 import com.example.ui.components.KlyroPrimaryTab
 import com.example.ui.components.KlyroQuickAction
-import com.example.ui.screens.AppearanceScreen
 import com.example.ui.screens.ExportScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LibraryScreen
@@ -71,9 +70,7 @@ fun KlyroNavGraph(
   modifier: Modifier = Modifier,
   navController: NavHostController = rememberNavController(),
   viewModel: KlyroViewModel = viewModel(),
-  appearanceStyle: KlyroVisualStyle = KlyroVisualStyle.MINIMALISM,
   appearanceMode: KlyroColorMode = KlyroColorMode.DARK,
-  onAppearanceStyleChange: (KlyroVisualStyle) -> Unit = {},
   onAppearanceModeChange: (KlyroColorMode) -> Unit = {},
 ) {
   val context = LocalContext.current
@@ -139,15 +136,11 @@ fun KlyroNavGraph(
         HomeScreen(recentProjects, { navController.navigate(KlyroRoutes.YOUTUBE_PLANNER) },
           { navController.navigate(KlyroRoutes.DOWNLOADER) }, { navController.navigate(KlyroRoutes.MP4_IMPORTER) },
           { navController.navigate(KlyroRoutes.LOCAL_EDITOR) }, { navController.navigate(KlyroRoutes.LIBRARY) },
-          { navController.navigate(KlyroRoutes.APPEARANCE) }, viewModel::updateDownloaderUrl)
+          { navController.navigate(KlyroRoutes.SETTINGS) }, viewModel::updateDownloaderUrl)
       }
       composable(KlyroRoutes.LIBRARY) { LibraryScreen(recentProjects, { project -> viewModel.openProjectInEditor(project); navController.navigate(KlyroRoutes.LOCAL_EDITOR) }, onImport = { navController.navigate(KlyroRoutes.MP4_IMPORTER) }, onBack = { navController.popBackStack() }) }
       composable(KlyroRoutes.SETTINGS) {
-        SettingsHubScreen(settings, { key, value -> scope.launch { store.setBooleanSetting(key, value) } }, { key, value -> scope.launch { store.setStringSetting(key, value) } }, appearanceMode == KlyroColorMode.AMOLED, { enabled -> onAppearanceModeChange(if (enabled) KlyroColorMode.AMOLED else KlyroColorMode.DARK) }, onOpen = { page -> navController.navigate(page.route) })
-      }
-      composable(KlyroRoutes.APPEARANCE) {
-        AppearanceScreen(appearanceStyle, appearanceMode, onAppearanceStyleChange, onAppearanceModeChange,
-          onBack = { navController.popBackStack() })
+        SettingsHubScreen(settings, { key, value -> scope.launch { store.setBooleanSetting(key, value) } }, { key, value -> scope.launch { store.setStringSetting(key, value) } }, appearanceMode, onAppearanceModeChange, onOpen = { page -> navController.navigate(page.route) })
       }
       composable(KlyroRoutes.ACCOUNT_SETTINGS) { SettingsDetailScreen(SettingsPage.ACCOUNT, settings, { k, v -> scope.launch { store.setStringSetting(k, v) } }, { k, v -> scope.launch { store.setBooleanSetting(k, v) } }, onBack = { navController.popBackStack() }) }
       composable(KlyroRoutes.DOWNLOAD_SETTINGS) { SettingsDetailScreen(SettingsPage.DOWNLOAD, settings, { k, v -> scope.launch { store.setStringSetting(k, v) } }, { k, v -> scope.launch { store.setBooleanSetting(k, v) } }, onBack = { navController.popBackStack() }) }

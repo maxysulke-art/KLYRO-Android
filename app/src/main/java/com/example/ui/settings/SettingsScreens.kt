@@ -31,6 +31,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
+import androidx.compose.material3.FilterChip
+import com.example.ui.theme.KlyroColorMode
 import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -66,7 +68,6 @@ enum class SettingsPage(val title: String, val subtitle: String, val route: Stri
 
 private data class SettingEntry(val page: SettingsPage, val description: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 private val entries = listOf(
-  SettingEntry(SettingsPage.APPEARANCE, "Six visual systems and colour modes", Icons.Rounded.Brush),
   SettingEntry(SettingsPage.DOWNLOAD, "Quality, folder and yt-dlp updates", Icons.Rounded.Download),
   SettingEntry(SettingsPage.EDITOR, "Canvas and export defaults", Icons.Rounded.Movie),
   SettingEntry(SettingsPage.STORAGE, "Manage saved videos and cache", Icons.Rounded.Storage),
@@ -79,8 +80,8 @@ fun SettingsHubScreen(
   prefs: SettingsPreferences,
   setBoolean: (String, Boolean) -> Unit,
   setString: (String, String) -> Unit,
-  amoled: Boolean,
-  onAmoledChange: (Boolean) -> Unit,
+  colorMode: KlyroColorMode,
+  onColorModeChange: (KlyroColorMode) -> Unit,
   onOpen: (SettingsPage) -> Unit,
 ) {
   Scaffold(containerColor = MaterialTheme.colorScheme.background,
@@ -93,14 +94,12 @@ fun SettingsHubScreen(
         }
         KlyroQuickToggleGrid(
           toggles = listOf(
-            KlyroQuickToggleItem("amoled", "AMOLED", Icons.Rounded.Brush, amoled),
             KlyroQuickToggleItem("crop", "Auto 9:16", Icons.Rounded.Movie, prefs.editorAspectRatio == "9:16"),
             KlyroQuickToggleItem("mute", "Mute Audio", Icons.Rounded.PlayCircle, prefs.defaultMute),
             KlyroQuickToggleItem("clipboard", "Clipboard", Icons.Rounded.ContentPaste, prefs.clipboardAutoDetect),
           ),
           onToggle = { id, value ->
             when (id) {
-              "amoled" -> onAmoledChange(value)
               "crop" -> setString("editor_ratio", if (value) "9:16" else "16:9")
               "mute" -> setBoolean("default_mute", value)
               "clipboard" -> setBoolean("clipboard", value)
@@ -108,6 +107,14 @@ fun SettingsHubScreen(
           },
           modifier = Modifier.padding(top = 12.dp),
         )
+      }
+      item {
+        Text("APPEARANCE", style = MaterialTheme.typography.labelSmall, color = LocalKlyroThemeSpec.current.accentVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+          listOf(KlyroColorMode.AMOLED, KlyroColorMode.DARK, KlyroColorMode.LIGHT).forEach { mode ->
+            FilterChip(selected = colorMode == mode, onClick = { onColorModeChange(mode) }, label = { Text(mode.title) })
+          }
+        }
       }
       item { Text("STUDIO SETTINGS", style = MaterialTheme.typography.labelSmall, color = LocalKlyroThemeSpec.current.accentVariant) }
       items(entries.chunked(2)) { pair ->
@@ -169,7 +176,7 @@ fun SettingsDetailScreen(page: SettingsPage, prefs: SettingsPreferences, setStri
             Text("KLYRO currently has no sign-in or cloud-sync service. Your preferences and media remain on this device.",
               color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
-          SettingsPage.APPEARANCE -> Text("Choose a visual style from the Appearance screen.")
+          SettingsPage.APPEARANCE -> Text("Orion Expressive is the KLYRO interface. Change its colour mode in Settings.")
           SettingsPage.DOWNLOAD -> {
             Text("Default video quality")
             Choice("Quality", prefs.downloadQuality, listOf("Best available", "2160p", "1440p", "1080p", "720p", "480p")) { setString("quality", it) }

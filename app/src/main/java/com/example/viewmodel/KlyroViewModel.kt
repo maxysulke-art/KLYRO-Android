@@ -417,16 +417,21 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   fun startDownloaderDownload() {
     val current = _downloaderState.value
     val url = current.urlInput.trim()
-    val format = current.selectedFormat
+    val format = current.selectedFormat ?: DownloadFormat(
+      id = "instant-best",
+      selector = "bv*[ext=mp4][height<=1080]+ba[ext=m4a]/b[ext=mp4]/best",
+      label = "Best",
+      spec = "Automatic MP4",
+      estimatedSize = "Size varies",
+      bitrateLabel = "Auto",
+      isAudioOnly = false,
+    )
     if (_downloaderState.value.status == TaskProgressStatus.RUNNING) return
     if (!isValidYouTubeUrl(url)) {
       _downloaderState.update { it.copy(errorMessage = "Enter a valid YouTube video or Shorts URL.") }
       return
     }
-    if (current.isLoadingInfo || format == null) {
-      _downloaderState.update { it.copy(errorMessage = "Fetch formats and select a quality first.") }
-      return
-    }
+    if (current.isLoadingInfo) return
 
     val startRaw = current.startTimestamp.trim()
     val endRaw = current.endTimestamp.trim()
@@ -477,7 +482,17 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
           endTimestamp = end,
           processId = processId,
         ) { progress, eta, line ->
-          val speed = Regex("""at\s+([0-9.]+\s*[KMG]i?B/s)""").find(line)?.groupValues?.getOrNull(1)
+          val speedMatch = Regex("""at\s+([0-9.]+)\s*([KMG]i?B/s)""").find(line)
+          val speed = speedMatch?.let {
+            val amount = it.groupValues[1].toDoubleOrNull() ?: 0.0
+            val unit = it.groupValues[2]
+            val mbps = when {
+              unit.startsWith("G") -> amount * 1024.0
+              unit.startsWith("K") -> amount / 1024.0
+              else -> amount
+            }
+            String.format(Locale.US, "%.2f MB/s", mbps)
+          }
           _downloaderState.update {
             it.copy(
               progress = (progress / 100f).coerceIn(0f, 1f),

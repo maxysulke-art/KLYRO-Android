@@ -445,11 +445,7 @@ fun KlyroCard(
   ) {
     Column(
       Modifier.background(
-        if (spec.style == com.example.ui.theme.KlyroVisualStyle.LIQUID_GLASS) {
-          Brush.linearGradient(listOf(spec.gradientStart.copy(alpha = .28f), spec.surface, spec.gradientEnd.copy(alpha = .24f)))
-        } else {
-          Brush.linearGradient(listOf(spec.surface, spec.surface))
-        }
+        Brush.linearGradient(listOf(spec.surface, spec.surface))
       ).padding(contentPadding ?: PaddingValues(spec.cardPadding)),
       content = content,
     )

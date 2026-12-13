@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import com.example.navigation.KlyroNavGraph
 import com.example.ui.theme.KlyroColorMode
 import com.example.ui.theme.KlyroTheme
-import com.example.ui.theme.KlyroVisualStyle
 import com.example.viewmodel.KlyroViewModel
 
 class MainActivity : ComponentActivity() {
@@ -28,19 +27,15 @@ class MainActivity : ComponentActivity() {
     )
     setContent {
       val appearance by viewModel.appearancePreferences.collectAsState()
-      val style = runCatching { KlyroVisualStyle.valueOf(appearance.themeId) }
-        .getOrDefault(KlyroVisualStyle.MINIMALISM)
       val mode = runCatching { KlyroColorMode.valueOf(appearance.colorModeId) }
         .getOrDefault(KlyroColorMode.DARK)
-      KlyroTheme(style = style, mode = mode) {
+      KlyroTheme(mode = mode) {
         Surface(
           modifier = Modifier.fillMaxSize(),
           color = androidx.compose.material3.MaterialTheme.colorScheme.background,
         ) {
           KlyroNavGraph(
-            appearanceStyle = style,
             appearanceMode = mode,
-            onAppearanceStyleChange = { viewModel.setAppearanceTheme(it.name) },
             onAppearanceModeChange = { viewModel.setAppearanceColorMode(it.name) },
           )
         }
