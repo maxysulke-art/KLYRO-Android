@@ -64,19 +64,7 @@ import com.example.model.RecentProject
 import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroButton
 import com.example.ui.components.KlyroTopBar
-import com.example.ui.theme.MaterialTheme.colorScheme.background
 import com.example.ui.theme.KlyroMonoFontFamily
-import com.example.ui.theme.MaterialTheme.colorScheme.outline
-import com.example.ui.theme.MaterialTheme.colorScheme.primary
-import com.example.ui.theme.MaterialTheme.colorScheme.primaryContainer
-import com.example.ui.theme.MaterialTheme.colorScheme.primaryDeep
-import com.example.ui.theme.MaterialTheme.colorScheme.primarySoft
-import com.example.ui.theme.MaterialTheme.colorScheme.surface
-import com.example.ui.theme.MaterialTheme.colorScheme.surfaceElevated
-import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
-import com.example.ui.theme.MaterialTheme.colorScheme.onSurface
-import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
-import com.example.ui.theme.MaterialTheme.colorScheme.background
 
 @Composable
 fun HomeScreen(

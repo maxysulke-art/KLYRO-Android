@@ -89,18 +89,7 @@ import com.example.ui.components.@@SECONDARY@@
 import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroTopBar
 import com.example.ui.components.PrototypeNoticeBanner
-import com.example.ui.theme.MaterialTheme.colorScheme.tertiary
 import com.example.ui.theme.KlyroMonoFontFamily
-import com.example.ui.theme.MaterialTheme.colorScheme.outline
-import com.example.ui.theme.MaterialTheme.colorScheme.primary
-import com.example.ui.theme.MaterialTheme.colorScheme.primaryContainer
-import com.example.ui.theme.MaterialTheme.colorScheme.primarySoft
-import com.example.ui.theme.MaterialTheme.colorScheme.surfaceElevated
-import com.example.ui.theme.MaterialTheme.colorScheme.surfaceHighest
-import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
-import com.example.ui.theme.MaterialTheme.colorScheme.onSurface
-import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
-import com.example.ui.theme.MaterialTheme.colorScheme.background
 
 object EditorExportOptions {
   @Volatile var muteAudio: Boolean = false

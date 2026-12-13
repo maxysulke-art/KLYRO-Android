@@ -42,9 +42,6 @@ import com.example.ui.components.KlyroButton
 import com.example.ui.components.@@SECONDARY@@
 import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroTopBar
-import com.example.ui.theme.MaterialTheme.colorScheme.onSurface
-import com.example.ui.theme.MaterialTheme.colorScheme.onSurfaceVariant
-import com.example.ui.theme.MaterialTheme.colorScheme.background
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
