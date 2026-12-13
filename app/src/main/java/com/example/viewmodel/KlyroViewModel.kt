@@ -4,11 +4,14 @@ import android.app.Application
 import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import androidx.media3.common.util.UnstableApi
+import com.example.media.Media3VideoEditorEngine
+import com.example.media.VideoEditRequest
+import com.example.ui.screens.EditorExportOptions
 import android.provider.OpenableColumns
 import java.util.Locale
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.R
 import com.example.downloader.YoutubeDlEngine
 import com.example.data.AppearanceDataStore
 import com.example.data.AppearancePreferences
@@ -82,6 +85,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   private var importedVideoResolution: String = ""
   private var playbackJob: Job? = null
   private var exportJob: Job? = null
+  @OptIn(UnstableApi::class)
+  private val videoEditorEngine by lazy { Media3VideoEditorEngine(getApplication<Application>()) }
 
   // --- YouTube Planner ---
 
@@ -444,13 +449,13 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         clipTitle = state.downloadedFileName ?: "KLYRO_Download.mp4",
         sourceDescription = "Downloaded from YouTube • ${state.selectedFormat?.label ?: "Media"}",
         pickedVideoUri = uri,
-        previewRes = R.drawable.img_preview_studio_desk_1797077794683,
         totalDurationSeconds = duration,
         trimStartSeconds = 0f,
         trimEndSeconds = duration.toFloat(),
         playheadSeconds = 0f,
       )
     }
+    loadEditorMetadata(uri)
   }
 
   private fun formatYtDlpTimestamp(seconds: Int): String {
@@ -579,8 +584,33 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         clipTitle = safeName,
         sourceDescription = "Device Photo Picker URI attached (preview canvas)",
         pickedVideoUri = uriString,
-        previewRes = R.drawable.img_preview_cyber_city_1797077794857,
+        totalDurationSeconds = 60,
+        trimStartSeconds = 0f,
+        trimEndSeconds = 60f,
       )
+    }
+    loadEditorMetadata(uriString)
+  }
+
+  private fun loadEditorMetadata(uriString: String) {
+    viewModelScope.launch(Dispatchers.IO) {
+      val retriever = MediaMetadataRetriever()
+      try {
+        retriever.setDataSource(getApplication<Application>(), Uri.parse(uriString))
+        val duration = (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.div(1000L) ?: return@launch)
+          .toInt().coerceAtLeast(1)
+        _editorState.update { current ->
+          if (current.pickedVideoUri != uriString) current else current.copy(
+            totalDurationSeconds = duration,
+            trimStartSeconds = current.trimStartSeconds.coerceAtMost((duration - 1).coerceAtLeast(0).toFloat()),
+            trimEndSeconds = duration.toFloat(),
+          )
+        }
+      } catch (_: Exception) {
+        // The selected URI remains available; export reports the source error.
+      } finally {
+        retriever.release()
+      }
     }
   }
 
@@ -651,73 +681,89 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
 
   // --- Export Pipeline ---
 
+  @OptIn(UnstableApi::class)
   fun prepareExportFromEditor() {
     playbackJob?.cancel()
     _editorState.update { it.copy(isPlaying = false) }
-    val ed = _editorState.value
-    val startStr = SampleKlyroCatalog.formatSeconds(ed.trimStartSeconds.toInt())
-    val endStr = SampleKlyroCatalog.formatSeconds(ed.trimEndSeconds.toInt())
-    val duration = (ed.trimEndSeconds - ed.trimStartSeconds).toInt().coerceAtLeast(1)
-    val baseName = ed.clipTitle.substringBeforeLast(".")
-    val outName = "KLYRO_${baseName}_cut.mp4"
-    _exportState.value =
-      ExportState(
-        fileName = outName,
-        aspectRatio = ed.aspectRatio,
-        trimSummary = "$startStr → $endStr (${duration}s)",
-        cropSummary = "%.2fx • Offset (%.0f%%, %.0f%%)".format(
-          ed.cropZoom,
-          ed.cropOffsetX * 100,
-          ed.cropOffsetY * 100,
-        ),
-        stage = ExportStage.IDLE,
-        progress = 0f,
-        savedToMoviesFolder = false,
-        targetPath = "Movies/KLYRO/$outName",
-        shareTriggered = false,
-      )
     startSimulatedExport()
   }
 
+  @OptIn(UnstableApi::class)
   fun startSimulatedExport() {
+    val editor = _editorState.value
+    val source = editor.pickedVideoUri?.takeIf(String::isNotBlank)
+    if (source == null) {
+      _exportState.update {
+        it.copy(stage = ExportStage.CANCELLED, progress = 0f, targetPath = "Select or import a real video before exporting.")
+      }
+      return
+    }
     exportJob?.cancel()
-    exportJob =
-      viewModelScope.launch {
-        _exportState.update {
-          it.copy(
-            stage = ExportStage.PREPARING,
-            progress = 0.05f,
-            savedToMoviesFolder = false,
-            shareTriggered = false,
-          )
+    val outName = "KLYRO_${editor.clipTitle.substringBeforeLast(".")}_cut.mp4"
+    EditorExportOptions.lastExportUri = null
+    _exportState.value = ExportState(
+      fileName = outName,
+      aspectRatio = editor.aspectRatio,
+      trimSummary = "${SampleKlyroCatalog.formatSeconds(editor.trimStartSeconds.toInt())} → ${SampleKlyroCatalog.formatSeconds(editor.trimEndSeconds.toInt())}",
+      cropSummary = if (editor.aspectRatio == AspectRatioOption.PORTRAIT_9_16) {
+        "9:16 • ${if (EditorExportOptions.verticalCrop) "Crop" else "Pad"} • ${EditorExportOptions.playbackSpeed}x"
+      } else "${editor.aspectRatio.label} • ${EditorExportOptions.playbackSpeed}x",
+      stage = ExportStage.PREPARING,
+      progress = 0f,
+      savedToMoviesFolder = false,
+      targetPath = "Movies/KLYRO/$outName",
+      shareTriggered = false,
+    )
+    exportJob = viewModelScope.launch {
+      try {
+        _exportState.update { it.copy(stage = ExportStage.APPLYING_EDITS) }
+        val result = videoEditorEngine.export(
+          VideoEditRequest(
+            sourceUri = Uri.parse(source),
+            outputName = outName,
+            trimStartMs = (editor.trimStartSeconds * 1000f).toLong(),
+            trimEndMs = (editor.trimEndSeconds * 1000f).toLong(),
+            mute = EditorExportOptions.muteAudio,
+            speed = EditorExportOptions.playbackSpeed,
+            verticalNineSixteen = editor.aspectRatio == AspectRatioOption.PORTRAIT_9_16,
+            verticalCrop = EditorExportOptions.verticalCrop,
+          ),
+        ) { progress ->
+          _exportState.update {
+            it.copy(
+              stage = when {
+                progress < 15 -> ExportStage.PREPARING
+                progress < 55 -> ExportStage.APPLYING_EDITS
+                progress < 100 -> ExportStage.ENCODING
+                else -> ExportStage.COMPLETED
+              },
+              progress = (progress / 100f).coerceIn(0f, 1f),
+            )
+          }
         }
-        val totalSteps = 30
-        for (i in 1..totalSteps) {
-          delay(95L)
-          val pct = i / totalSteps.toFloat()
-          val stage =
-            when {
-              pct < 0.25f -> ExportStage.PREPARING
-              pct < 0.6f -> ExportStage.APPLYING_EDITS
-              pct < 1f -> ExportStage.ENCODING
-              else -> ExportStage.COMPLETED
-            }
-          _exportState.update { it.copy(stage = stage, progress = pct) }
-        }
+        EditorExportOptions.lastExportUri = result.uri.toString()
         _exportState.update {
-          it.copy(stage = ExportStage.COMPLETED, progress = 1f)
+          it.copy(stage = ExportStage.COMPLETED, progress = 1f, savedToMoviesFolder = true)
+        }
+      } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+      } catch (error: Exception) {
+        _exportState.update {
+          it.copy(stage = ExportStage.CANCELLED, progress = 0f, savedToMoviesFolder = false,
+            targetPath = error.message?.takeIf(String::isNotBlank) ?: "Video export failed.")
         }
       }
+    }
   }
 
   fun cancelExport() {
+    videoEditorEngine.cancel()
     exportJob?.cancel()
-    _exportState.update { it.copy(stage = ExportStage.CANCELLED, progress = 0f) }
+    _exportState.update { it.copy(stage = ExportStage.CANCELLED, progress = 0f, savedToMoviesFolder = false) }
   }
 
   fun markSavedToMoviesKlyro() {
-    // TODO(Native Integration): Persist rendered MP4 via MediaStore.Video.Media with RELATIVE_PATH = Environment.DIRECTORY_MOVIES + "/KLYRO"
-    _exportState.update { it.copy(savedToMoviesFolder = true) }
+    _exportState.update { it.copy(savedToMoviesFolder = EditorExportOptions.lastExportUri != null) }
   }
 
   fun markShareTriggered() {

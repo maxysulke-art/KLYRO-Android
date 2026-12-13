@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -199,7 +200,7 @@ fun ExportScreen(
               )
             } else if (state.stage == ExportStage.CANCELLED || state.stage == ExportStage.IDLE) {
               KlyroSecondaryButton(
-                text = "Start Export Preview",
+                text = "Retry Export",
                 icon = Icons.Rounded.Refresh,
                 onClick = onRetryExport,
                 modifier = Modifier.fillMaxWidth().testTag("export_retry_button"),
@@ -280,7 +281,7 @@ fun ExportScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                  text = "Marked for Movies/KLYRO (Prototype Preview)",
+                  text = "Saved to Movies/KLYRO",
                   style = MaterialTheme.typography.labelLarge,
                   color = KlyroMint,
                 )
@@ -311,11 +312,16 @@ fun ExportScreen(
                 val shareIntent =
                   Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, "KLYRO Export Preview: ${state.fileName}")
-                    putExtra(
-                      Intent.EXTRA_TEXT,
-                      "KLYRO Studio Export Spec\nFile: ${state.fileName}\nRatio: ${state.aspectRatio.label}\nTrim: ${state.trimSummary}\nDestination: ${state.targetPath}",
-                    )
+                    putExtra(Intent.EXTRA_SUBJECT, "KLYRO Video: ${state.fileName}")
+                    val exportedUri = EditorExportOptions.lastExportUri?.let(Uri::parse)
+                    if (exportedUri != null) {
+                      type = "video/mp4"
+                      putExtra(Intent.EXTRA_STREAM, exportedUri)
+                      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    } else {
+                      type = "text/plain"
+                      putExtra(Intent.EXTRA_TEXT, "Export unavailable: ${state.targetPath}")
+                    }
                   }
                 context.startActivity(Intent.createChooser(shareIntent, "Share KLYRO Video"))
               },
@@ -330,10 +336,6 @@ fun ExportScreen(
           }
         }
 
-        PrototypeNoticeBanner(
-          text = "Export progress and Movies/KLYRO destination are simulated in this UI prototype. Connect Android Media3 Transformer and MediaStore APIs to write real MP4 files.",
-          modifier = Modifier.padding(bottom = 12.dp),
-        )
       }
     }
   }

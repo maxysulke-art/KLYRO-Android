@@ -2,6 +2,8 @@ package com.example.media
 
 import android.content.ContentValues
 import android.content.Context
+import android.media.MediaScannerConnection
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -33,6 +35,7 @@ data class VideoEditRequest(
   val mute: Boolean = false,
   val speed: Float = 1f,
   val verticalNineSixteen: Boolean = true,
+  val verticalCrop: Boolean = true,
 )
 
 data class VideoExportResult(
@@ -78,7 +81,7 @@ class Media3VideoEditorEngine(context: Context) {
           Presentation.createForWidthAndHeight(
             1080,
             1920,
-            Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP,
+            if (request.verticalCrop) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT,
           ),
         )
       }
@@ -145,7 +148,25 @@ class Media3VideoEditorEngine(context: Context) {
 
   private fun publishToMoviesKlyro(source: File, displayName: String): VideoExportResult {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-      throw IOException("Saving to the public Movies/KLYRO folder requires Android 10 or later.")
+      if (appContext.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+        throw IOException("Storage permission is required to save videos to Movies/KLYRO on Android 9 and below.")
+      }
+      val movies = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
+      val destinationDir = File(movies, "KLYRO")
+      if (!destinationDir.exists() && !destinationDir.mkdirs()) {
+        throw IOException("Could not create the public Movies/KLYRO folder.")
+      }
+      val destination = File(destinationDir, displayName)
+      source.inputStream().use { input ->
+        destination.outputStream().use { output -> input.copyTo(output) }
+      }
+      MediaScannerConnection.scanFile(
+        appContext,
+        arrayOf(destination.absolutePath),
+        arrayOf("video/mp4"),
+        null,
+      )
+      return VideoExportResult(Uri.fromFile(destination), displayName)
     }
     val values = ContentValues().apply {
       put(MediaStore.Video.Media.DISPLAY_NAME, displayName)

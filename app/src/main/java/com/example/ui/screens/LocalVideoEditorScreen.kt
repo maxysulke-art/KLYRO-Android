@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import android.net.Uri
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -50,10 +52,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +70,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -71,6 +78,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.model.AspectRatioOption
 import com.example.model.LocalEditorState
 import com.example.model.SampleKlyroCatalog
@@ -92,6 +101,13 @@ import com.example.ui.theme.KlyroTextPrimary
 import com.example.ui.theme.KlyroTextSecondary
 import com.example.ui.theme.KlyroVoid
 
+object EditorExportOptions {
+  @Volatile var muteAudio: Boolean = false
+  @Volatile var playbackSpeed: Float = 1f
+  @Volatile var verticalCrop: Boolean = true
+  @Volatile var lastExportUri: String? = null
+}
+
 @Composable
 fun LocalVideoEditorScreen(
   state: LocalEditorState,
@@ -109,6 +125,23 @@ fun LocalVideoEditorScreen(
 ) {
   val context = LocalContext.current
   var selectedTab by remember { mutableIntStateOf(0) } // 0 = Trim, 1 = Crop, 2 = Ratio
+  var muteAudio by remember { mutableStateOf(false) }
+  var playbackSpeed by remember { mutableFloatStateOf(1f) }
+  var verticalCrop by remember { mutableStateOf(true) }
+  val previewFrame by produceState<Bitmap?>(initialValue = null, key1 = state.pickedVideoUri, key2 = state.playheadSeconds.toInt()) {
+    val uriString = state.pickedVideoUri
+    value = if (uriString.isNullOrBlank()) null else withContext(Dispatchers.IO) {
+      val retriever = MediaMetadataRetriever()
+      try {
+        retriever.setDataSource(context, Uri.parse(uriString))
+        retriever.getFrameAtTime(state.playheadSeconds.toLong() * 1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+      } catch (_: Exception) {
+        null
+      } finally {
+        retriever.release()
+      }
+    }
+  }
 
   val videoPickerLauncher =
     rememberLauncherForActivityResult(
@@ -186,19 +219,17 @@ fun LocalVideoEditorScreen(
 
           Spacer(modifier = Modifier.height(10.dp))
 
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = "SAMPLES:",
-              style = MaterialTheme.typography.labelSmall,
-              color = KlyroTextMuted,
-            )
-            SampleClipChip("Shinjuku") { onLoadSampleClip(0) }
-            SampleClipChip("Alpine") { onLoadSampleClip(1) }
-            SampleClipChip("Studio") { onLoadSampleClip(2) }
+          if (state.pickedVideoUri.isNullOrBlank()) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(text = "SAMPLES:", style = MaterialTheme.typography.labelSmall, color = KlyroTextMuted)
+              SampleClipChip("Shinjuku") { onLoadSampleClip(0) }
+              SampleClipChip("Alpine") { onLoadSampleClip(1) }
+              SampleClipChip("Studio") { onLoadSampleClip(2) }
+            }
           }
         }
 
@@ -225,20 +256,33 @@ fun LocalVideoEditorScreen(
                   .clickable(onClick = onTogglePlayback)
                   .testTag("editor_video_preview"),
             ) {
-              Image(
-                painter = painterResource(id = state.previewRes),
-                contentDescription = "Video editor preview frame",
-                contentScale = ContentScale.Crop,
-                modifier =
-                  Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                      scaleX = state.cropZoom
-                      scaleY = state.cropZoom
-                      translationX = state.cropOffsetX * (size.width * 0.25f)
-                      translationY = state.cropOffsetY * (size.height * 0.25f)
-                    },
-              )
+              if (previewFrame != null) {
+                Image(
+                  bitmap = previewFrame!!.asImageBitmap(),
+                  contentDescription = "Selected video preview frame",
+                  contentScale = ContentScale.Crop,
+                  modifier = Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = state.cropZoom
+                    scaleY = state.cropZoom
+                    translationX = state.cropOffsetX * (size.width * 0.25f)
+                    translationY = state.cropOffsetY * (size.height * 0.25f)
+                  },
+                )
+              } else if (state.pickedVideoUri.isNullOrBlank()) {
+                Image(
+                  painter = painterResource(id = state.previewRes),
+                  contentDescription = "Sample video preview frame",
+                  contentScale = ContentScale.Crop,
+                  modifier = Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = state.cropZoom
+                    scaleY = state.cropZoom
+                    translationX = state.cropOffsetX * (size.width * 0.25f)
+                    translationY = state.cropOffsetY * (size.height * 0.25f)
+                  },
+                )
+              } else {
+                Box(Modifier.fillMaxSize().background(Color(0xFF101018)))
+              }
 
               if (state.showRuleOfThirds) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -567,6 +611,20 @@ fun LocalVideoEditorScreen(
                   }
                 }
               }
+              Spacer(modifier = Modifier.height(12.dp))
+              Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("9:16 fill mode", color = KlyroTextSecondary, style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  Text(if (verticalCrop) "Crop" else "Pad", color = KlyroPurpleSoft, style = MaterialTheme.typography.labelMedium)
+                  Switch(checked = verticalCrop, onCheckedChange = { verticalCrop = it })
+                }
+              }
+              Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Remove audio", color = KlyroTextSecondary, style = MaterialTheme.typography.bodySmall)
+                Switch(checked = muteAudio, onCheckedChange = { muteAudio = it })
+              }
+              Text("Playback speed: %.2fx".format(playbackSpeed), color = KlyroTextSecondary, style = MaterialTheme.typography.bodySmall)
+              Slider(value = playbackSpeed, onValueChange = { playbackSpeed = it }, valueRange = 0.5f..2f, steps = 5)
             }
           }
         }
@@ -575,14 +633,21 @@ fun LocalVideoEditorScreen(
         KlyroPrimaryButton(
           text = "Export Video",
           icon = Icons.Rounded.FileUpload,
-          onClick = onExport,
+          onClick = {
+            EditorExportOptions.muteAudio = muteAudio
+            EditorExportOptions.playbackSpeed = playbackSpeed
+            EditorExportOptions.verticalCrop = verticalCrop
+            onExport()
+          },
           modifier = Modifier.testTag("editor_export_button"),
         )
 
-        PrototypeNoticeBanner(
-          text = "Device video picker uses Android Photo Picker. Trim, crop & aspect preview require native Media3 Transformer for real rendering.",
-          modifier = Modifier.padding(bottom = 12.dp),
-        )
+        if (state.pickedVideoUri.isNullOrBlank()) {
+          PrototypeNoticeBanner(
+            text = "Choose a real video to enable MP4 export.",
+            modifier = Modifier.padding(bottom = 12.dp),
+          )
+        }
       }
     }
   }
