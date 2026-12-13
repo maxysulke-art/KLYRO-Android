@@ -106,7 +106,6 @@ fun LocalVideoEditorScreen(
   state: LocalEditorState,
   onBack: () -> Unit,
   onDeviceVideoPicked: (uriString: String, displayName: String?) -> Unit,
-  onLoadSampleClip: (Int) -> Unit,
   onTogglePlayback: () -> Unit,
   onTrimChange: (start: Float, end: Float) -> Unit,
   onAspectRatioChange: (AspectRatioOption) -> Unit,
@@ -115,10 +114,11 @@ fun LocalVideoEditorScreen(
   onResetCrop: () -> Unit,
   onToggleRuleOfThirds: () -> Unit,
   onExport: () -> Unit,
+  defaultMuteAudio: Boolean = false,
 ) {
   val context = LocalContext.current
   var selectedTab by remember { mutableIntStateOf(0) } // 0 = Trim, 1 = Crop, 2 = Ratio
-  var muteAudio by remember { mutableStateOf(false) }
+  var muteAudio by remember(state.pickedVideoUri, defaultMuteAudio) { mutableStateOf(defaultMuteAudio) }
   var playbackSpeed by remember { mutableFloatStateOf(1f) }
   var verticalCrop by remember { mutableStateOf(true) }
   val previewFrame by produceState<Bitmap?>(initialValue = null, key1 = state.pickedVideoUri, key2 = state.playheadSeconds.toInt()) {
@@ -638,23 +638,6 @@ fun LocalVideoEditorScreen(
 
       }
     }
-  }
-}
-
-@Composable
-private fun SampleClipChip(label: String, onClick: () -> Unit) {
-  Surface(
-    onClick = onClick,
-    shape = RoundedCornerShape(50),
-    color = LocalKlyroThemeSpec.current.elevatedSurface,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-  ) {
-    Text(
-      text = label,
-      style = MaterialTheme.typography.labelMedium,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-    )
   }
 }
 

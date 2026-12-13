@@ -29,7 +29,7 @@ object YoutubeDlEngine {
   @Volatile private var initialized = false
   private val videoInfoCache = ConcurrentHashMap<String, VideoInfo>()
 
-  private fun cacheKey(url: String): String = Regex("(?:v=|youtu\\.be/|shorts/|embed/)([A-Za-z0-9_-]{11})")
+  private fun cacheKey(url: String): String = Regex("(?:v=|youtu\\.be/|shorts/|embed/|live/)([A-Za-z0-9_-]{11})")
     .find(url)?.groupValues?.get(1) ?: url.trim()
 
   private val activeFfmpegProcesses = ConcurrentHashMap<String, Process>()
@@ -65,11 +65,11 @@ object YoutubeDlEngine {
     initialize(context)
     val key = cacheKey(url)
     videoInfoCache[key]?.let { return@withContext it }
-    operationMutex.withLock {
-      videoInfoCache[key] ?: addFastExtractionOptions(YoutubeDLRequest(url))
-        .let { YoutubeDL.getInstance().getInfo(it) }
-        .also { videoInfoCache[key] = it }
-    }
+    videoInfoCache[key] ?: addFastExtractionOptions(YoutubeDLRequest(url))
+      .addOption("--skip-download")
+      .addOption("--no-check-formats")
+      .let { YoutubeDL.getInstance().getInfo(it) }
+      .also { videoInfoCache[key] = it }
   }
 
   fun formatsFor(info: VideoInfo): List<DownloadFormat> {
@@ -90,7 +90,7 @@ object YoutubeDlEngine {
         ) ?: return@mapNotNull null
         val id = chosen.formatId ?: return@mapNotNull null
         val hasAudio = !chosen.acodec.isNullOrBlank() && chosen.acodec != "none"
-        val selector = if (hasAudio) id else "$id+bestaudio[ext=m4a]/$id+bestaudio"
+        val selector = "bestvideo[ext=mp4][height<=$height]+bestaudio[ext=m4a]/best[ext=mp4][height<=$height]/best[ext=mp4]/best"
         val size = estimatedBytes(chosen, duration) +
           if (hasAudio) 0L else audio?.let { estimatedBytes(it, duration) } ?: 0L
         val resolution = when {
@@ -212,13 +212,15 @@ object YoutubeDlEngine {
     endTimestamp: String,
     onProgress: (Float, Long, String) -> Unit,
   ): File {
+    val maxHeight = format.heightValue()
     val selector = when {
       format.isAudioOnly -> "bestaudio[ext=m4a]/bestaudio"
+      maxHeight > 0 -> "bestvideo[ext=mp4][height<=$maxHeight]+bestaudio[ext=m4a]/best[ext=mp4][height<=$maxHeight]/best[ext=mp4]/best"
       format.selector.isNotBlank() -> format.selector
-      else -> "bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4]/best"
+      else -> "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
     }
     val request = addFastExtractionOptions(YoutubeDLRequest(url))
-      .addOption("--concurrent-fragments", "4")
+      .addOption("--concurrent-fragments", "6")
       .addOption("--buffer-size", "32K")
       .addOption("--retries", "3")
       .addOption("--fragment-retries", "3")

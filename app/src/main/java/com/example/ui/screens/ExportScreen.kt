@@ -126,7 +126,7 @@ fun ExportScreen(
               if (isComplete) {
                 Icon(
                   imageVector = Icons.Rounded.CheckCircle,
-                  contentDescription = "Export preview complete",
+                  contentDescription = "Export complete",
                   tint = MaterialTheme.colorScheme.tertiary,
                   modifier = Modifier.size(38.dp),
                 )

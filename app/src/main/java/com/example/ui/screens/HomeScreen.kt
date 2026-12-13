@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Movie
@@ -71,13 +72,12 @@ import com.example.ui.theme.LocalKlyroThemeSpec
 @Composable
 fun HomeScreen(
   recentProjects: List<RecentProject>,
-  onNavigateToYouTubePlanner: () -> Unit,
   onNavigateToDownloader: () -> Unit,
-  onNavigateToMp4Importer: () -> Unit,
   onNavigateToEditor: () -> Unit,
   onOpenLibrary: () -> Unit,
-  onOpenAppearance: () -> Unit,
+  onOpenSettings: () -> Unit,
   onPasteUrl: (String) -> Unit,
+  autoClipboard: Boolean = true,
 ) {
   val context = LocalContext.current
   val clipboard = LocalClipboardManager.current
@@ -91,84 +91,137 @@ fun HomeScreen(
       android.os.Build.VERSION.SDK_INT >= 29 -> arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
       else -> arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
-    val missing = required.filter { androidx.core.content.ContextCompat.checkSelfPermission(context, it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+    val missing = required.filter {
+      androidx.core.content.ContextCompat.checkSelfPermission(context, it) != android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
     if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray())
     else com.example.viewmodel.RecentDownloadsRefresh.request()
   }
   val spec = LocalKlyroThemeSpec.current
-  val lightInk = spec.isLight
+  val darkInk = if (spec.isLight) Color(0xFF141612) else Color.White
   val cards = if (spec.isLight) {
-    listOf(Color(0xFFDCE8F4), Color(0xFFEBDDED), Color(0xFFD8ECE8), Color(0xFFDCEBDD))
+    listOf(Color(0xFFDCE8F4), Color(0xFFEBDDED), Color(0xFFD8ECE8))
   } else {
-    listOf(Color(0xFF17253F), Color(0xFF38223F), Color(0xFF123C3B), Color(0xFF1D402F))
+    listOf(Color(0xFF17253F), Color(0xFF38223F), Color(0xFF123C3B))
   }
-  val ink = if (lightInk) Color(0xFF141612) else Color.White
-  val badgeInk = Color(0xFF141612)
-  Column(Modifier.fillMaxSize().background(spec.background).statusBarsPadding().padding(horizontal = 16.dp)) {
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+  androidx.compose.runtime.LaunchedEffect(autoClipboard) {
+    if (autoClipboard) {
+      val copied = clipboard.getText()?.text?.trim().orEmpty()
+      if (copied.contains("youtube.com", ignoreCase = true) || copied.contains("youtu.be", ignoreCase = true)) {
+        urlInput = copied
+        onPasteUrl(copied)
+      }
+    }
+  }
+
+  Column(
+    Modifier.fillMaxSize().background(spec.background).statusBarsPadding().padding(horizontal = 16.dp),
+  ) {
+    Row(
+      Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
       Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFF7CE3A0), modifier = Modifier.size(36.dp)) {
-        Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MovieCreation, null, tint = Color(0xFF132019), modifier = Modifier.size(22.dp)) }
-      }
-      Text("Klyro", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
-      Surface(onClick = onOpenLibrary, shape = CircleShape, color = spec.surface, border = androidx.compose.foundation.BorderStroke(1.dp, spec.outline.copy(alpha = .45f))) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-          Icon(Icons.Rounded.VideoLibrary, null, tint = spec.textPrimary, modifier = Modifier.size(16.dp))
-          Text("Library", color = spec.textPrimary, style = MaterialTheme.typography.labelMedium)
+        Box(contentAlignment = Alignment.Center) {
+          Icon(Icons.Rounded.MovieCreation, null, tint = Color(0xFF132019), modifier = Modifier.size(22.dp))
         }
       }
-      Surface(onClick = onOpenAppearance, shape = CircleShape, color = spec.surface, border = androidx.compose.foundation.BorderStroke(1.dp, spec.outline.copy(alpha = .45f))) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-          Icon(Icons.Rounded.Tune, null, tint = spec.textPrimary, modifier = Modifier.size(16.dp))
-          Text("Customize", color = spec.textPrimary, style = MaterialTheme.typography.labelMedium)
+      Text(
+        "KLYRO",
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.weight(1f),
+      )
+      Surface(
+        onClick = onOpenSettings,
+        shape = CircleShape,
+        color = spec.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, spec.outline.copy(alpha = .45f)),
+      ) {
+        Row(
+          Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Icon(Icons.Rounded.Settings, null, tint = spec.textPrimary, modifier = Modifier.size(17.dp))
+          Text("Settings", color = spec.textPrimary, style = MaterialTheme.typography.labelMedium)
         }
       }
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      KlyroPillInput(value = urlInput, onValueChange = { urlInput = it }, placeholder = "Paste YouTube link…", leadingIcon = Icons.Rounded.ContentPaste, modifier = Modifier.weight(1f))
-      TextButton(onClick = { (clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() } ?: urlInput.takeIf { it.isNotBlank() })?.let { urlInput = it; onPasteUrl(it) } }) { Text("Paste", fontWeight = FontWeight.Bold) }
+
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      KlyroPillInput(
+        value = urlInput,
+        onValueChange = { urlInput = it; onPasteUrl(it) },
+        placeholder = "Paste YouTube link...",
+        leadingIcon = Icons.Rounded.ContentPaste,
+        modifier = Modifier.weight(1f),
+      )
+      TextButton(onClick = {
+        val value = urlInput.trim().takeIf { it.isNotEmpty() } ?: clipboard.getText()?.text?.trim().orEmpty()
+        if (value.isNotBlank()) {
+          urlInput = value
+          onPasteUrl(value)
+          onNavigateToDownloader()
+        }
+      }) { Text("Paste", fontWeight = FontWeight.Bold) }
+      androidx.compose.material3.IconButton(onClick = { urlInput = ""; onPasteUrl("") }, enabled = urlInput.isNotBlank()) {
+        Icon(Icons.Rounded.Close, contentDescription = "Clear link", tint = spec.textSecondary)
+      }
     }
+
     LazyColumn(
       modifier = Modifier.fillMaxSize().widthIn(max = 640.dp).align(Alignment.CenterHorizontally),
-      contentPadding = PaddingValues(top = 16.dp, bottom = 116.dp),
-      verticalArrangement = Arrangement.spacedBy(16.dp),
+      contentPadding = PaddingValues(top = 18.dp, bottom = 116.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
       item {
-        KlyroBentoCard(containerColor = cards[0], contentPadding = PaddingValues(20.dp), modifier = Modifier.clickable(onClick = onNavigateToDownloader)) {
+        KlyroBentoCard(
+          containerColor = cards[0],
+          contentPadding = PaddingValues(20.dp),
+          modifier = Modifier.clickable(onClick = onNavigateToDownloader),
+        ) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            KlyroOrganicIconBadge(Icons.Rounded.Download, "YouTube Clip Fetcher", size = 54.dp, tint = badgeInk)
+            KlyroOrganicIconBadge(Icons.Rounded.Download, "YouTube Downloader", size = 54.dp, tint = darkInk)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-              Text("YouTube Clip Fetcher", color = ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-              Text("Paste a URL · extract Start → End clips", color = ink.copy(alpha = .78f), style = MaterialTheme.typography.bodySmall)
-              Text("yt-dlp + FFmpeg", color = ink.copy(alpha = .68f), style = MaterialTheme.typography.labelSmall)
+              Text("YouTube Downloader", color = darkInk, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+              Text("Video, audio and timestamp clips", color = darkInk.copy(alpha = .78f), style = MaterialTheme.typography.bodySmall)
+              Text("yt-dlp + FFmpeg", color = darkInk.copy(alpha = .68f), style = MaterialTheme.typography.labelSmall)
             }
           }
         }
       }
       item {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-          KlyroBentoCard(Modifier.weight(1f).clickable(onClick = onNavigateToEditor), containerColor = cards[1], contentPadding = PaddingValues(18.dp)) {
-            KlyroOrganicIconBadge(Icons.Rounded.ContentCut, "Video Editor", size = 46.dp, tint = badgeInk)
-            Spacer(Modifier.height(12.dp))
-            Text("Video Editor", color = ink, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("9:16 crop · trim · mute · speed", color = ink.copy(alpha = .78f), style = MaterialTheme.typography.bodySmall)
-          }
-          KlyroBentoCard(Modifier.weight(1f).clickable(onClick = onNavigateToYouTubePlanner), containerColor = cards[2], contentPadding = PaddingValues(18.dp)) {
-            KlyroOrganicIconBadge(Icons.Rounded.Schedule, "Timestamp Planner", size = 46.dp, tint = ink)
-            Spacer(Modifier.height(12.dp))
-            Text("Timestamp Planner", color = ink, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("Stage retention spikes", color = ink.copy(alpha = .78f), style = MaterialTheme.typography.bodySmall)
+        KlyroBentoCard(
+          containerColor = cards[1],
+          contentPadding = PaddingValues(20.dp),
+          modifier = Modifier.clickable(onClick = onNavigateToEditor),
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            KlyroOrganicIconBadge(Icons.Rounded.ContentCut, "9:16 Video Editor", size = 54.dp, tint = darkInk)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+              Text("9:16 Video Editor", color = darkInk, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+              Text("Crop · trim · mute · speed · export", color = darkInk.copy(alpha = .78f), style = MaterialTheme.typography.bodySmall)
+              Text("Media3 Transformer", color = darkInk.copy(alpha = .68f), style = MaterialTheme.typography.labelSmall)
+            }
           }
         }
       }
       item {
-        KlyroBentoCard(containerColor = cards[3], contentPadding = PaddingValues(20.dp), modifier = Modifier.clickable(onClick = onOpenLibrary)) {
+        KlyroBentoCard(
+          containerColor = cards[2],
+          contentPadding = PaddingValues(20.dp),
+          modifier = Modifier.clickable(onClick = onOpenLibrary),
+        ) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            KlyroOrganicIconBadge(Icons.Rounded.VideoLibrary, "Import and Library", size = 54.dp, tint = ink)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              Text("Import & Library", color = ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-              Text("Import local MP4s or browse Movies/KLYRO", color = ink.copy(alpha = .78f), style = MaterialTheme.typography.bodySmall)
-              Text("${recentProjects.size} clips saved", color = ink.copy(alpha = .68f), style = MaterialTheme.typography.labelSmall)
+            KlyroOrganicIconBadge(Icons.Rounded.VideoLibrary, "Movies KLYRO Library", size = 54.dp, tint = darkInk)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+              Text("Movies/KLYRO Library", color = darkInk, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+              Text("Your saved videos, ready to edit or share", color = darkInk.copy(alpha = .78f), style = MaterialTheme.typography.bodySmall)
+              Text("${recentProjects.size} clips saved", color = darkInk.copy(alpha = .68f), style = MaterialTheme.typography.labelSmall)
             }
           }
         }
@@ -188,13 +241,13 @@ fun LibraryScreen(recentProjects: List<RecentProject>, onOpenProject: (RecentPro
             KlyroOrganicIconBadge(Icons.Rounded.VideoLibrary, "Movies KLYRO", size = 54.dp)
             Text("No clips saved yet", style = MaterialTheme.typography.titleLarge)
             Text("Videos saved to Movies/KLYRO will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            KlyroActionButton("Import MP4", onImport, icon = Icons.Rounded.VideoLibrary)
+            KlyroActionButton("Open Video Editor", onImport, icon = Icons.Rounded.VideoLibrary)
           }
         }
       }
     } else {
       LazyColumn(Modifier.fillMaxSize().padding(insets), contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 116.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { KlyroActionButton("Import MP4", onImport, icon = Icons.Rounded.VideoLibrary) }
+        item { KlyroActionButton("Open Video Editor", onImport, icon = Icons.Rounded.VideoLibrary) }
         items(recentProjects, key = { it.id }) { project -> RecentProjectCard(project) { onOpenProject(project) } }
       }
     }

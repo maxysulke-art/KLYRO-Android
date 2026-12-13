@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,13 +18,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -32,9 +31,6 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -47,8 +43,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -59,14 +55,18 @@ import com.example.model.DownloadFormat
 import com.example.model.DownloaderState
 import com.example.model.SampleKlyroCatalog
 import com.example.model.TaskProgressStatus
-import com.example.ui.components.KlyroActionButton
-import com.example.ui.components.KlyroButton
 import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroPillInput
-import com.example.ui.components.KlyroTextField
 import com.example.ui.components.KlyroTopBar
 import com.example.ui.theme.KlyroMonoFontFamily
 import com.example.ui.theme.LocalKlyroThemeSpec
+import java.net.HttpURLConnection
+import java.net.URL
+
+private val OrionMint = Color(0xFF7CE3A0)
+private val OrionInk = Color(0xFF07130C)
+private val OrionPill = Color(0xFF141820)
+private val OrionMuted = Color(0xFF9AA4B2)
 
 @Composable
 fun DownloaderScreen(
@@ -85,12 +85,18 @@ fun DownloaderScreen(
   val animatedProgress by animateFloatAsState(state.progress, label = "downloader_progress")
   val clipboard = LocalClipboardManager.current
   val context = LocalContext.current
-  val thumbnail by androidx.compose.runtime.produceState<Bitmap?>(null, state.urlInput) {
+  val thumbnail by androidx.compose.runtime.produceState<Bitmap?>(null, state.thumbnailUrl) {
     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
       runCatching {
-        val id = Regex("""(?:youtu\.be/|youtube\.com/(?:watch\?.*v=|shorts/|embed/))([A-Za-z0-9_-]{11})""")
-          .find(state.urlInput)?.groupValues?.getOrNull(1)
-        id?.let { BitmapFactory.decodeStream(java.net.URL("https://i.ytimg.com/vi/$it/hqdefault.jpg").openStream()) }
+        val imageUrl = state.thumbnailUrl ?: return@runCatching null
+        val connection = URL(imageUrl).openConnection() as HttpURLConnection
+        try {
+          connection.connectTimeout = 350
+          connection.readTimeout = 350
+          BitmapFactory.decodeStream(connection.inputStream)
+        } finally {
+          connection.disconnect()
+        }
       }.getOrNull()
     }
   }
@@ -107,7 +113,7 @@ fun DownloaderScreen(
     ) {
       KlyroCard {
         Text("Video link", style = MaterialTheme.typography.titleMedium)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           KlyroPillInput(
             value = state.urlInput,
             onValueChange = onUrlChange,
@@ -119,48 +125,34 @@ fun DownloaderScreen(
             clipboard.getText()?.text?.trim()?.takeIf(String::isNotBlank)?.let(onUrlChange)
           }
           IconButton(onClick = { onUrlChange("") }, enabled = state.urlInput.isNotBlank()) {
-            Icon(Icons.Rounded.Close, contentDescription = "Clear URL")
+            Icon(Icons.Rounded.Close, contentDescription = "Clear URL", tint = OrionMuted)
           }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          Box(Modifier.weight(1f)) {
-            KlyroActionButton(
-              text = if (state.status == TaskProgressStatus.RUNNING) "Downloading…" else "Download",
-              icon = Icons.Rounded.Download,
-              enabled = state.urlInput.isNotBlank() && !state.isLoadingInfo && state.status != TaskProgressStatus.RUNNING,
-              onClick = onStartDownload,
-              modifier = Modifier.testTag("downloader_download_button"),
-            )
-          }
-          Box(Modifier.weight(1f)) {
-            Button(
-              onClick = onLoadInfo,
-              enabled = state.urlInput.isNotBlank() && !state.isLoadingInfo && state.status != TaskProgressStatus.RUNNING,
-              shape = CircleShape,
-              colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF29323A),
-                contentColor = Color.White,
-                disabledContainerColor = Color(0xFF343A40),
-                disabledContentColor = Color(0xFFB8C0C7),
-              ),
-              modifier = Modifier.fillMaxWidth().height(54.dp).testTag("downloader_fetch_formats_button"),
-            ) {
-              Icon(Icons.Rounded.HighQuality, contentDescription = null)
-              Text(
-                if (state.isLoadingInfo) "Fetching…" else "Fetch",
-                maxLines = 1,
-                softWrap = false,
-                fontWeight = FontWeight.Bold,
-              )
-            }
-          }
+          DownloaderActionPill(
+            text = if (state.status == TaskProgressStatus.RUNNING) "Downloading…" else "Download",
+            icon = Icons.Rounded.Download,
+            enabled = state.urlInput.isNotBlank() && state.status != TaskProgressStatus.RUNNING,
+            mint = true,
+            modifier = Modifier.weight(1f).testTag("downloader_download_button"),
+            onClick = onStartDownload,
+          )
+          DownloaderActionPill(
+            text = if (state.isLoadingInfo) "Fetching…" else "Fetch",
+            icon = Icons.Rounded.HighQuality,
+            enabled = state.urlInput.isNotBlank() && !state.isLoadingInfo && state.status != TaskProgressStatus.RUNNING,
+            mint = false,
+            modifier = Modifier.weight(1f).testTag("downloader_fetch_formats_button"),
+            onClick = onLoadInfo,
+          )
         }
         if (state.errorMessage != null) {
           Text(state.errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
       }
 
-      if (state.title.isNotBlank() || state.isLoadingInfo || state.status == TaskProgressStatus.RUNNING) {
+      if (thumbnail != null || state.title.isNotBlank() || state.previewChannel.isNotBlank() ||
+        state.isLoadingInfo || state.status == TaskProgressStatus.RUNNING) {
         KlyroCard {
           thumbnail?.let { bitmap ->
             Image(
@@ -171,10 +163,13 @@ fun DownloaderScreen(
             )
           }
           Text(
-            state.title.ifBlank { if (state.isLoadingInfo) "Fetching video details..." else "Downloading video..." },
+            state.title.ifBlank { if (state.isLoadingInfo) "Checking video formats…" else "YouTube video preview" },
             style = MaterialTheme.typography.titleMedium,
             color = spec.textPrimary,
           )
+          if (state.previewChannel.isNotBlank()) {
+            Text(state.previewChannel, style = MaterialTheme.typography.bodySmall, color = spec.textSecondary)
+          }
           if (state.durationLabel.isNotBlank()) {
             Text(state.durationLabel, style = MaterialTheme.typography.bodySmall, color = spec.textSecondary)
           }
@@ -186,76 +181,81 @@ fun DownloaderScreen(
           Icon(Icons.Rounded.HighQuality, contentDescription = null, tint = spec.accent)
           Text("Video Quality", style = MaterialTheme.typography.titleMedium)
         }
-        LazyRow(
+        val videoFormats = state.formats.filter { !it.isAudioOnly }
+          .distinctBy { it.label.substringBefore("p").takeWhile(Char::isDigit) }
+          .take(3)
+        val best = videoFormats.firstOrNull()
+        Row(
           modifier = Modifier.fillMaxWidth(),
-          contentPadding = PaddingValues(horizontal = 8.dp),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(5.dp),
+          verticalAlignment = Alignment.CenterVertically,
         ) {
-          item {
-            FilterChip(
-              selected = state.selectedFormat == null,
-              enabled = state.status != TaskProgressStatus.RUNNING,
-              onClick = { state.formats.firstOrNull { !it.isAudioOnly }?.let(onSelectFormat) },
-              label = { Text("Best", maxLines = 1, softWrap = false) },
-            )
-          }
-          items(listOf(1080, 720, 480)) { height ->
-            val format = state.formats.firstOrNull { !it.isAudioOnly && it.label.startsWith("${height}p") }
-            FilterChip(
+          ResolutionPill(
+            "Best",
+            selected = state.selectedFormat == null || state.selectedFormat == best,
+            enabled = best != null && state.status != TaskProgressStatus.RUNNING,
+            modifier = Modifier.weight(1f),
+          ) { best?.let(onSelectFormat) }
+          repeat(3) { index ->
+            val format = videoFormats.getOrNull(index)
+            ResolutionPill(
+              format?.label?.substringBefore(" ") ?: "—",
               selected = format != null && state.selectedFormat == format,
               enabled = format != null && state.status != TaskProgressStatus.RUNNING,
-              onClick = { format?.let(onSelectFormat) },
-              label = { Text("${height}p", maxLines = 1, softWrap = false) },
-            )
+              modifier = Modifier.weight(1f),
+            ) { format?.let(onSelectFormat) }
           }
-          item {
-            val audio = state.formats.firstOrNull { it.isAudioOnly }
-            FilterChip(
-              selected = audio != null && state.selectedFormat == audio,
-              enabled = audio != null && state.status != TaskProgressStatus.RUNNING,
-              onClick = { audio?.let(onSelectFormat) },
-              label = { Text("M4A", maxLines = 1, softWrap = false) },
-            )
-          }
+          val audio = state.formats.firstOrNull { it.isAudioOnly }
+          ResolutionPill(
+            "M4A",
+            selected = audio != null && state.selectedFormat == audio,
+            enabled = audio != null && state.status != TaskProgressStatus.RUNNING,
+            modifier = Modifier.weight(1f),
+          ) { audio?.let(onSelectFormat) }
         }
-        if (state.formats.isEmpty()) {
-          Text("Instant Download uses the best MP4 stream available. Fetch qualities to choose a specific resolution.",
-            style = MaterialTheme.typography.bodySmall, color = spec.textSecondary)
-        } else {
-          Text(
-            state.selectedFormat?.let { "${it.label} • ${it.estimatedSize}" } ?: "${state.formats.size} real formats found",
-            style = MaterialTheme.typography.bodySmall,
-            color = spec.textSecondary,
-          )
-        }
+        Text(
+          state.selectedFormat?.let { "${it.label} • ${it.estimatedSize}" }
+            ?: if (state.formats.isEmpty()) "Instant download uses your Default Quality setting. Fetch formats to choose a specific resolution."
+            else "${state.formats.size} real formats found",
+          style = MaterialTheme.typography.bodySmall,
+          color = spec.textSecondary,
+        )
       }
 
       KlyroCard {
         Text("Clip range", style = MaterialTheme.typography.titleMedium)
         Text("Leave both empty to download the full video.", style = MaterialTheme.typography.bodySmall, color = spec.textSecondary)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          KlyroTextField(
-            value = state.startTimestamp, onValueChange = onStartChange,
-            label = "Start", placeholder = "00:00", leadingIcon = Icons.Rounded.ContentCut,
-            isMonospace = true, modifier = Modifier.weight(1f).testTag("downloader_start_input"),
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          TimestampPillInput(
+            value = state.startTimestamp,
+            onValueChange = onStartChange,
+            placeholder = "Start 00:00",
+            modifier = Modifier.weight(1f).testTag("downloader_start_input"),
           )
-          KlyroTextField(
-            value = state.endTimestamp, onValueChange = onEndChange,
-            label = "End", placeholder = "00:30", leadingIcon = Icons.Rounded.ContentCut,
-            isMonospace = true, modifier = Modifier.weight(1f).testTag("downloader_end_input"),
+          TimestampPillInput(
+            value = state.endTimestamp,
+            onValueChange = onEndChange,
+            placeholder = "End 00:15",
+            modifier = Modifier.weight(1f).testTag("downloader_end_input"),
           )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          listOf(5, 10, 15, 30).forEach { offset ->
-            FilterChip(
-              selected = false,
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+          listOf(5, 10, 15, 30).forEach { seconds ->
+            Surface(
               onClick = {
                 val start = SampleKlyroCatalog.parseTimestampToSeconds(state.startTimestamp) ?: 0
-                onEndChange(SampleKlyroCatalog.formatSeconds(start + offset))
+                onEndChange(SampleKlyroCatalog.formatSeconds(start + seconds))
                 if (state.startTimestamp.isBlank()) onStartChange("00:00")
               },
-              label = { Text("+${offset}s") },
-            )
+              shape = CircleShape,
+              color = OrionPill,
+              border = BorderStroke(1.dp, Color(0xFF303946)),
+              modifier = Modifier.weight(1f).height(38.dp),
+            ) {
+              Box(contentAlignment = Alignment.Center) {
+                Text("+${seconds}s", color = OrionMuted, fontWeight = FontWeight.SemiBold, maxLines = 1)
+              }
+            }
           }
         }
       }
@@ -291,19 +291,31 @@ fun DownloaderScreen(
           Text(state.downloadedLabel, style = MaterialTheme.typography.bodySmall, color = spec.textSecondary)
           Text(state.statusMessage, style = MaterialTheme.typography.bodySmall, color = spec.textSecondary)
           when (state.status) {
-            TaskProgressStatus.RUNNING -> KlyroButton(
-              text = "Cancel", icon = Icons.Rounded.Close, outlined = true,
-              onClick = onCancelDownload, modifier = Modifier.fillMaxWidth().testTag("downloader_cancel_button"),
+            TaskProgressStatus.RUNNING -> DownloaderActionPill(
+              text = "Cancel",
+              icon = Icons.Rounded.Close,
+              enabled = true,
+              mint = false,
+              modifier = Modifier.fillMaxWidth().testTag("downloader_cancel_button"),
+              onClick = onCancelDownload,
             )
             TaskProgressStatus.COMPLETED -> {
               if (state.selectedFormat?.isAudioOnly != true) {
-                KlyroButton(
-                  text = "Open in Editor", icon = Icons.Rounded.ContentCut, outlined = true,
-                  onClick = onOpenInEditor, modifier = Modifier.fillMaxWidth().testTag("downloader_open_editor_button"),
+                DownloaderActionPill(
+                  text = "Open in Editor",
+                  icon = Icons.Rounded.ContentCut,
+                  enabled = true,
+                  mint = false,
+                  modifier = Modifier.fillMaxWidth().testTag("downloader_open_editor_button"),
+                  onClick = onOpenInEditor,
                 )
               }
-              KlyroButton(
-                text = "Share", icon = Icons.Rounded.Share, outlined = true,
+              DownloaderActionPill(
+                text = "Share",
+                icon = Icons.Rounded.Share,
+                enabled = state.downloadedUri != null,
+                mint = false,
+                modifier = Modifier.fillMaxWidth(),
                 onClick = {
                   state.downloadedUri?.let { raw ->
                     val send = Intent(Intent.ACTION_SEND).apply {
@@ -314,7 +326,6 @@ fun DownloaderScreen(
                     runCatching { context.startActivity(Intent.createChooser(send, "Share with")) }
                   }
                 },
-                modifier = Modifier.fillMaxWidth(),
               )
             }
             else -> Unit
@@ -326,8 +337,109 @@ fun DownloaderScreen(
 }
 
 @Composable
+private fun DownloaderActionPill(
+  text: String,
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  enabled: Boolean,
+  mint: Boolean,
+  modifier: Modifier = Modifier,
+  onClick: () -> Unit,
+) {
+  val background = when {
+    mint && enabled -> OrionMint
+    mint -> Color(0xFF3A4540)
+    else -> Color(0xFF29323A)
+  }
+  val foreground = when {
+    mint && enabled -> OrionInk
+    mint -> Color(0xFFB6C2BA)
+    else -> Color(0xFFF0F3F6)
+  }
+  Surface(
+    onClick = onClick,
+    enabled = enabled,
+    shape = CircleShape,
+    color = background,
+    contentColor = foreground,
+    modifier = modifier.height(48.dp),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.Center,
+    ) {
+      Icon(icon, contentDescription = null, modifier = Modifier.padding(end = 7.dp))
+      Text(text, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    }
+  }
+}
+
+@Composable
+private fun ResolutionPill(
+  label: String,
+  selected: Boolean,
+  enabled: Boolean,
+  modifier: Modifier = Modifier,
+  onClick: () -> Unit,
+) {
+  Surface(
+    onClick = onClick,
+    enabled = enabled,
+    shape = CircleShape,
+    color = if (selected) OrionMint else OrionPill,
+    border = BorderStroke(
+      if (selected) 1.5.dp else 1.dp,
+      if (selected) Color(0xFFB7F4C9) else Color(0xFF303946),
+    ),
+    modifier = modifier.height(36.dp),
+  ) {
+    Box(contentAlignment = Alignment.Center) {
+      Text(
+        label,
+        color = if (selected) OrionInk else OrionMuted,
+        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+        style = MaterialTheme.typography.labelMedium,
+        maxLines = 1,
+        softWrap = false,
+      )
+    }
+  }
+}
+
+@Composable
+private fun TimestampPillInput(
+  value: String,
+  onValueChange: (String) -> Unit,
+  placeholder: String,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    shape = CircleShape,
+    color = OrionPill,
+    border = BorderStroke(1.dp, Color(0xFF303946)),
+    modifier = modifier.height(46.dp),
+  ) {
+    Box(
+      modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+      contentAlignment = Alignment.CenterStart,
+    ) {
+      if (value.isEmpty()) {
+        Text(placeholder, color = OrionMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+      }
+      BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFFE8EDF3)),
+        modifier = Modifier.fillMaxWidth(),
+      )
+    }
+  }
+}
+
+@Composable
 private fun TextButtonPill(label: String, onClick: () -> Unit) {
-  Surface(shape = CircleShape, color = LocalKlyroThemeSpec.current.elevatedSurface, onClick = onClick) {
-    Text(label, modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp), color = LocalKlyroThemeSpec.current.textPrimary)
+  Surface(shape = CircleShape, color = OrionPill, onClick = onClick) {
+    Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp), color = OrionMuted, fontWeight = FontWeight.SemiBold)
   }
 }

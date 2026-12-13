@@ -40,19 +40,11 @@ data class RecentProject(
   val fileSizeLabel: String,
 )
 
-data class YouTubePlannerState(
-  val urlInput: String = "",
-  val startTimestamp: String = "",
-  val endTimestamp: String = "",
-  val generatedClipLink: String? = null,
-  val previewTitle: String = "",
-  val previewChannel: String = "",
-  val isPreviewPlaying: Boolean = false,
-  val errorMessage: String? = null,
-)
-
 data class DownloaderState(
   val urlInput: String = "",
+  val videoId: String? = null,
+  val thumbnailUrl: String? = null,
+  val previewChannel: String = "",
   val title: String = "",
   val durationSeconds: Int = 0,
   val durationLabel: String = "",
@@ -70,15 +62,6 @@ data class DownloaderState(
   val etaLabel: String = "--",
   val downloadedLabel: String = "0 MB",
   val statusMessage: String = "Paste a YouTube link to get available formats.",
-)
-
-data class Mp4ImporterState(
-  val urlInput: String = "",
-  val status: TaskProgressStatus = TaskProgressStatus.IDLE,
-  val progress: Float = 0f,
-  val downloadedMb: String = "0.0 MB",
-  val totalMb: String = "64.8 MB",
-  val statusMessage: String = "Choose a local video or paste a direct MP4 link.",
 )
 
 data class LocalEditorState(
@@ -103,15 +86,15 @@ enum class ExportStage(val label: String) {
   PREPARING("Preparing timeline & frame buffers"),
   APPLYING_EDITS("Applying trim & crop geometry"),
   ENCODING("Encoding H.264 MP4 stream"),
-  COMPLETED("Render preview complete"),
+  COMPLETED("Export complete"),
   CANCELLED("Export cancelled"),
 }
 
 data class ExportState(
-  val fileName: String = "KLYRO_Shinjuku_Edit.mp4",
+  val fileName: String = "KLYRO_Export.mp4",
   val aspectRatio: AspectRatioOption = AspectRatioOption.PORTRAIT_9_16,
-  val trimSummary: String = "00:08 → 00:38 (30s)",
-  val cropSummary: String = "1.00x • Centered",
+  val trimSummary: String = "Ready to export",
+  val cropSummary: String = "9:16 • Crop",
   val stage: ExportStage = ExportStage.IDLE,
   val progress: Float = 0f,
   val savedToMoviesFolder: Boolean = false,
