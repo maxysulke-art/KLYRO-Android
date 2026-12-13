@@ -54,7 +54,12 @@ import java.util.UUID
  * YouTube extraction and downloads use youtubedl-android; the remaining prototype workflows
  * retain their existing simulation behavior.
  */
-object RecentDownloadsRefresh {\n  @Volatile var refresh: (() -> Unit)? = null\n  fun request() { refresh?.invoke() }\n}\n\nclass KlyroViewModel(application: Application) : AndroidViewModel(application) {
+object RecentDownloadsRefresh {
+  @Volatile var refresh: (() -> Unit)? = null
+  fun request() { refresh?.invoke() }
+}
+
+class KlyroViewModel(application: Application) : AndroidViewModel(application) {
 
   private val appearanceDataStore = AppearanceDataStore(application)
   val appearancePreferences = appearanceDataStore.preferences.stateIn(
