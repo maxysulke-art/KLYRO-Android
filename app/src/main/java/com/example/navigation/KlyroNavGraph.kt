@@ -4,25 +4,46 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.data.AppearanceDataStore
 import com.example.ui.screens.AppearanceScreen
-import com.example.ui.theme.KlyroColorMode
-import com.example.ui.theme.KlyroVisualStyle
 import com.example.ui.screens.ExportScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LocalVideoEditorScreen
 import com.example.ui.screens.DownloaderScreen
 import com.example.ui.screens.Mp4ImporterScreen
 import com.example.ui.screens.YouTubePlannerScreen
+import com.example.ui.settings.SettingsHubScreen
+import com.example.ui.settings.SettingsDetailScreen
+import com.example.ui.settings.SettingsPage
+import com.example.ui.theme.KlyroColorMode
+import com.example.ui.theme.KlyroVisualStyle
 import com.example.viewmodel.KlyroViewModel
+import kotlinx.coroutines.launch
 
 object KlyroRoutes {
   const val HOME = "home"
@@ -32,7 +53,17 @@ object KlyroRoutes {
   const val LOCAL_EDITOR = "local_editor"
   const val EXPORT = "export"
   const val APPEARANCE = "appearance"
+  const val SETTINGS = "settings"
+  const val ACCOUNT_SETTINGS = "settings/account"
+  const val DOWNLOAD_SETTINGS = "settings/download"
+  const val PLAYER_SETTINGS = "settings/player"
+  const val EDITOR_SETTINGS = "settings/editor"
+  const val GENERAL_SETTINGS = "settings/general"
+  const val STORAGE_SETTINGS = "settings/storage"
+  const val ABOUT_SETTINGS = "settings/about"
 }
+
+private data class PrimaryDestination(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
 @Composable
 fun KlyroNavGraph(
@@ -44,148 +75,102 @@ fun KlyroNavGraph(
   onAppearanceStyleChange: (KlyroVisualStyle) -> Unit = {},
   onAppearanceModeChange: (KlyroColorMode) -> Unit = {},
 ) {
+  val context = LocalContext.current
+  val store = androidx.compose.runtime.remember(context) { AppearanceDataStore(context) }
+  val settings by store.settings.collectAsStateWithLifecycle(initialValue = com.example.data.SettingsPreferences())
+  val scope = rememberCoroutineScope()
   val recentProjects by viewModel.recentProjects.collectAsStateWithLifecycle()
   val plannerState by viewModel.plannerState.collectAsStateWithLifecycle()
   val downloaderState by viewModel.downloaderState.collectAsStateWithLifecycle()
   val mp4State by viewModel.mp4State.collectAsStateWithLifecycle()
   val editorState by viewModel.editorState.collectAsStateWithLifecycle()
   val exportState by viewModel.exportState.collectAsStateWithLifecycle()
-
-  NavHost(
-    navController = navController,
-    startDestination = KlyroRoutes.HOME,
+  val backStack by navController.currentBackStackEntryAsState()
+  val currentRoute = backStack?.destination?.route
+  val primary = listOf(
+    PrimaryDestination(KlyroRoutes.HOME, "Home", Icons.Rounded.Home),
+    PrimaryDestination(KlyroRoutes.DOWNLOADER, "Downloader", Icons.Rounded.Download),
+    PrimaryDestination(KlyroRoutes.LOCAL_EDITOR, "Editor", Icons.Rounded.Movie),
+    PrimaryDestination(KlyroRoutes.SETTINGS, "Settings", Icons.Rounded.Settings),
+  )
+  val showBottomBar = currentRoute in primary.map { it.route } || currentRoute == KlyroRoutes.APPEARANCE
+  Scaffold(
     modifier = modifier,
-    enterTransition = {
-      slideIntoContainer(
-        AnimatedContentTransitionScope.SlideDirection.Start,
-        animationSpec = tween(260),
-      ) + fadeIn(animationSpec = tween(220))
+    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    bottomBar = {
+      if (showBottomBar) {
+        NavigationBar(windowInsets = WindowInsets.navigationBars) {
+          primary.forEach { destination ->
+            NavigationBarItem(
+              selected = currentRoute == destination.route || (destination.route == KlyroRoutes.SETTINGS && currentRoute == KlyroRoutes.APPEARANCE),
+              onClick = {
+                navController.navigate(destination.route) {
+                  popUpTo(KlyroRoutes.HOME) { saveState = true }
+                  launchSingleTop = true
+                  restoreState = true
+                }
+              },
+              icon = { Icon(destination.icon, contentDescription = destination.label) },
+              label = { Text(destination.label) },
+            )
+          }
+        }
+      }
     },
-    exitTransition = {
-      slideOutOfContainer(
-        AnimatedContentTransitionScope.SlideDirection.Start,
-        animationSpec = tween(260),
-      ) + fadeOut(animationSpec = tween(180))
-    },
-    popEnterTransition = {
-      slideIntoContainer(
-        AnimatedContentTransitionScope.SlideDirection.End,
-        animationSpec = tween(260),
-      ) + fadeIn(animationSpec = tween(220))
-    },
-    popExitTransition = {
-      slideOutOfContainer(
-        AnimatedContentTransitionScope.SlideDirection.End,
-        animationSpec = tween(260),
-      ) + fadeOut(animationSpec = tween(180))
-    },
-  ) {
-    composable(KlyroRoutes.HOME) {
-      HomeScreen(
-        recentProjects = recentProjects,
-        onNavigateToYouTubePlanner = { navController.navigate(KlyroRoutes.YOUTUBE_PLANNER) },
-        onNavigateToDownloader = { navController.navigate(KlyroRoutes.DOWNLOADER) },
-        onNavigateToMp4Importer = { navController.navigate(KlyroRoutes.MP4_IMPORTER) },
-        onNavigateToEditor = { navController.navigate(KlyroRoutes.LOCAL_EDITOR) },
-        onOpenRecentProject = { project ->
-          viewModel.openProjectInEditor(project)
-          navController.navigate(KlyroRoutes.LOCAL_EDITOR)
-        },
-        onOpenAppearance = { navController.navigate(KlyroRoutes.APPEARANCE) },
-      )
-    }
-
-    composable(KlyroRoutes.APPEARANCE) {
-      AppearanceScreen(
-        style = appearanceStyle,
-        mode = appearanceMode,
-        onStyleChange = onAppearanceStyleChange,
-        onModeChange = onAppearanceModeChange,
-        onBack = { navController.popBackStack() },
-      )
-    }
-
-    composable(KlyroRoutes.YOUTUBE_PLANNER) {
-      YouTubePlannerScreen(
-        state = plannerState,
-        onBack = { navController.popBackStack() },
-        onUrlChange = viewModel::updatePlannerUrl,
-        onStartChange = viewModel::updatePlannerStart,
-        onEndChange = viewModel::updatePlannerEnd,
-        onApplyPreset = viewModel::applyPlannerSamplePreset,
-        onGenerateClipLink = viewModel::generateClipLink,
-        onTogglePlayback = viewModel::togglePlannerPreviewPlayback,
-        onSendToDownloader = {
-          viewModel.sendClipToDownloader()
-          navController.navigate(KlyroRoutes.DOWNLOADER)
-        },
-      )
-    }
-
-    composable(KlyroRoutes.DOWNLOADER) {
-      DownloaderScreen(
-        state = downloaderState,
-        onBack = { navController.popBackStack() },
-        onUrlChange = viewModel::updateDownloaderUrl,
-        onSelectFormat = viewModel::selectDownloaderFormat,
-        onLoadInfo = viewModel::fetchDownloaderInfo,
-        onStartChange = viewModel::updateDownloaderStart,
-        onEndChange = viewModel::updateDownloaderEnd,
-        onStartDownload = viewModel::startDownloaderDownload,
-        onCancelDownload = viewModel::cancelDownloaderDownload,
-        onOpenInEditor = {
-          viewModel.loadDownloaderResultIntoEditor()
-          navController.navigate(KlyroRoutes.LOCAL_EDITOR)
-        },
-      )
-    }
-
-    composable(KlyroRoutes.MP4_IMPORTER) {
-      Mp4ImporterScreen(
-        state = mp4State,
-        onBack = { navController.popBackStack() },
-        onUrlChange = viewModel::updateMp4Url,
-        onStartImport = viewModel::startMp4Import,
-        onCancelImport = viewModel::cancelMp4Import,
-        onOpenInEditor = {
-          viewModel.loadMp4ResultIntoEditor()
-          navController.navigate(KlyroRoutes.LOCAL_EDITOR)
-        },
-      )
-    }
-
-    composable(KlyroRoutes.LOCAL_EDITOR) {
-      LocalVideoEditorScreen(
-        state = editorState,
-        onBack = { navController.popBackStack() },
-        onDeviceVideoPicked = viewModel::onDeviceVideoPicked,
-        onLoadSampleClip = viewModel::loadSampleClipInEditor,
-        onTogglePlayback = viewModel::toggleEditorPlayback,
-        onTrimChange = viewModel::updateTrimRange,
-        onAspectRatioChange = viewModel::updateAspectRatio,
-        onCropZoomChange = viewModel::updateCropZoom,
-        onCropOffsetChange = viewModel::updateCropOffset,
-        onResetCrop = viewModel::resetCrop,
-        onToggleRuleOfThirds = viewModel::toggleRuleOfThirds,
-        onExport = {
-          viewModel.prepareExportFromEditor()
-          navController.navigate(KlyroRoutes.EXPORT)
-        },
-      )
-    }
-
-    composable(KlyroRoutes.EXPORT) {
-      ExportScreen(
-        state = exportState,
-        onBack = { navController.popBackStack() },
-        onBackHome = {
-          navController.popBackStack(KlyroRoutes.HOME, inclusive = false)
-        },
-        onRetryExport = viewModel::startSimulatedExport,
-        onCancelExport = viewModel::cancelExport,
-        onSaveToMovies = viewModel::markSavedToMoviesKlyro,
-        onShareTriggered = viewModel::markShareTriggered,
-      )
+  ) { contentPadding ->
+    NavHost(
+      navController = navController,
+      startDestination = KlyroRoutes.HOME,
+      modifier = Modifier.padding(contentPadding),
+      enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(260)) + fadeIn(tween(220)) },
+      exitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(260)) + fadeOut(tween(180)) },
+      popEnterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(260)) + fadeIn(tween(220)) },
+      popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(260)) + fadeOut(tween(180)) },
+    ) {
+      composable(KlyroRoutes.HOME) {
+        HomeScreen(recentProjects, { navController.navigate(KlyroRoutes.YOUTUBE_PLANNER) },
+          { navController.navigate(KlyroRoutes.DOWNLOADER) }, { navController.navigate(KlyroRoutes.MP4_IMPORTER) },
+          { navController.navigate(KlyroRoutes.LOCAL_EDITOR) }, { project -> viewModel.openProjectInEditor(project); navController.navigate(KlyroRoutes.LOCAL_EDITOR) },
+          { navController.navigate(KlyroRoutes.APPEARANCE) })
+      }
+      composable(KlyroRoutes.SETTINGS) {
+        SettingsHubScreen(onOpen = { page -> navController.navigate(page.route) })
+      }
+      composable(KlyroRoutes.APPEARANCE) {
+        AppearanceScreen(appearanceStyle, appearanceMode, onAppearanceStyleChange, onAppearanceModeChange,
+          onBack = { navController.popBackStack() })
+      }
+      composable(KlyroRoutes.ACCOUNT_SETTINGS) { SettingsDetailScreen(SettingsPage.ACCOUNT, settings, { k, v -> scope.launch { store.setStringSetting(k, v) } }, { k, v -> scope.launch { store.setBooleanSetting(k, v) } }, onBack = { navController.popBackStack() }) }
+      composable(KlyroRoutes.DOWNLOAD_SETTINGS) { SettingsDetailScreen(SettingsPage.DOWNLOAD, settings, { k, v -> scope.launch { store.setStringSetting(k, v) } }, { k, v -> scope.launch { store.setBooleanSetting(k, v) } }, onBack = { navController.popBackStack() }) }
+      composable(KlyroRoutes.PLAYER_SETTINGS) { SettingsDetailScreen(SettingsPage.PLAYER, settings, { k, v -> scope.launch { store.setStringSetting(k, v) } }, { k, v -> scope.launch { store.setBooleanSetting(k, v) } }, onBack = { navController.popBackStack() }) }
+      composable(KlyroRoutes.EDITOR_SETTINGS) { SettingsDetailScreen(SettingsPage.EDITOR, settings, { k, v -> scope.launch { store.setStringSetting(k, v) } }, { k, v -> scope.launch { store.setBooleanSetting(k, v) } }, onBack = { navController.popBackStack() }) }
+      composable(KlyroRoutes.GENERAL_SETTINGS) { SettingsDetailScreen(SettingsPage.GENERAL, settings, { k, v -> scope.launch { store.setStringSetting(k, v) } }, { k, v -> scope.launch { store.setBooleanSetting(k, v) } }, onBack = { navController.popBackStack() }) }
+      composable(KlyroRoutes.STORAGE_SETTINGS) { SettingsDetailScreen(SettingsPage.STORAGE, settings, { k, v -> scope.launch { store.setStringSetting(k, v) } }, { k, v -> scope.launch { store.setBooleanSetting(k, v) } }, onBack = { navController.popBackStack() }) }
+      composable(KlyroRoutes.ABOUT_SETTINGS) { SettingsDetailScreen(SettingsPage.ABOUT, settings, { k, v -> scope.launch { store.setStringSetting(k, v) } }, { k, v -> scope.launch { store.setBooleanSetting(k, v) } }, onBack = { navController.popBackStack() }) }
+      composable(KlyroRoutes.YOUTUBE_PLANNER) {
+        YouTubePlannerScreen(plannerState, { navController.popBackStack() }, viewModel::updatePlannerUrl, viewModel::updatePlannerStart,
+          viewModel::updatePlannerEnd, viewModel::applyPlannerSamplePreset, viewModel::generateClipLink, viewModel::togglePlannerPreviewPlayback,
+          { viewModel.sendClipToDownloader(); navController.navigate(KlyroRoutes.DOWNLOADER) })
+      }
+      composable(KlyroRoutes.DOWNLOADER) {
+        DownloaderScreen(downloaderState, { navController.popBackStack() }, viewModel::updateDownloaderUrl, viewModel::selectDownloaderFormat,
+          viewModel::fetchDownloaderInfo, viewModel::updateDownloaderStart, viewModel::updateDownloaderEnd, viewModel::startDownloaderDownload,
+          viewModel::cancelDownloaderDownload, { viewModel.loadDownloaderResultIntoEditor(); navController.navigate(KlyroRoutes.LOCAL_EDITOR) })
+      }
+      composable(KlyroRoutes.MP4_IMPORTER) {
+        Mp4ImporterScreen(mp4State, { navController.popBackStack() }, viewModel::updateMp4Url, viewModel::startMp4Import,
+          viewModel::cancelMp4Import, { viewModel.loadMp4ResultIntoEditor(); navController.navigate(KlyroRoutes.LOCAL_EDITOR) })
+      }
+      composable(KlyroRoutes.LOCAL_EDITOR) {
+        LocalVideoEditorScreen(editorState, { navController.popBackStack() }, viewModel::onDeviceVideoPicked, viewModel::loadSampleClipInEditor,
+          viewModel::toggleEditorPlayback, viewModel::updateTrimRange, viewModel::updateAspectRatio, viewModel::updateCropZoom,
+          viewModel::updateCropOffset, viewModel::resetCrop, viewModel::toggleRuleOfThirds,
+          { viewModel.prepareExportFromEditor(); navController.navigate(KlyroRoutes.EXPORT) })
+      }
+      composable(KlyroRoutes.EXPORT) {
+        ExportScreen(exportState, { navController.popBackStack() }, { navController.popBackStack(KlyroRoutes.HOME, false) },
+          viewModel::startSimulatedExport, viewModel::cancelExport, viewModel::markSavedToMoviesKlyro, viewModel::markShareTriggered)
+      }
     }
   }
 }
