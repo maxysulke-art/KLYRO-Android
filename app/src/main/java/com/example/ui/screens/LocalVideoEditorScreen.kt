@@ -276,10 +276,10 @@ fun LocalVideoEditorScreen(
               }
 
               if (state.showRuleOfThirds) {
+                val gridColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
                 Canvas(modifier = Modifier.fillMaxSize()) {
                   val w = size.width
                   val h = size.height
-                  val gridColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
                   drawLine(gridColor, Offset(w / 3f, 0f), Offset(w / 3f, h), strokeWidth = 1.dp.toPx())
                   drawLine(gridColor, Offset(2f * w / 3f, 0f), Offset(2f * w / 3f, h), strokeWidth = 1.dp.toPx())
                   drawLine(gridColor, Offset(0f, h / 3f), Offset(w, h / 3f), strokeWidth = 1.dp.toPx())
