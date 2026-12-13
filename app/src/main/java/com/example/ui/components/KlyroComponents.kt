@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -530,7 +531,7 @@ fun KlyroDropdown(
         if (!label.isNullOrBlank()) Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(selected, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
       }
-      Icon(Icons.Rounded.ExpandMore, contentDescription = "Show options", tint = spec.accent)
+      Icon(Icons.Rounded.ArrowDropDown, contentDescription = "Show options", tint = spec.accent)
     }
     androidx.compose.material3.DropdownMenu(
       expanded = expanded.value, onDismissRequest = { expanded.value = false },
