@@ -303,10 +303,12 @@ fun KlyroTextField(
   trailingContent: (@Composable () -> Unit)? = null,
   singleLine: Boolean = true,
   isMonospace: Boolean = false,
+  enabled: Boolean = true,
 ) {
   OutlinedTextField(
     value = value,
     onValueChange = onValueChange,
+    enabled = enabled,
     singleLine = singleLine,
     label = { Text(label, style = MaterialTheme.typography.labelMedium) },
     placeholder = {

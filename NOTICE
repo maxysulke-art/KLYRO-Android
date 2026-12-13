@@ -1,0 +1,35 @@
+TJR Clip Studio — Third-Party & Open-Source Notices
+=====================================================
+
+This application is distributed under the GNU General Public License v3.0
+(GPL-3.0-or-later). See the LICENSE file in the repository root for the full
+license text.
+
+1. Maglev Downloader Engine (`:maglev-downloader` & `libmaglev_core.so`)
+   - Upstream Repository: https://github.com/Kaos599/Maglev
+   - Pinned Commit SHA:   e38ed92af79e9945a3eaecb63f4dc4d764926000
+   - License:             GNU General Public License v3.0 (GPL-3.0)
+   - Components used:     Rust native core (`native/maglev-core`, compiled to
+                          `libmaglev_core.so`), Kotlin JNI bindings (`NativeCore`),
+                          format selection (`VideoSiteInfo`, `VideoStreams`,
+                          `AudioLadder`, `VideoHosts`, `YtDlpInstall`), mux jobs
+                          (`MuxJobs`, `StreamMuxer`), and `videoHosts.json`.
+
+2. youtubedl-android (`io.github.junkfood02.youtubedl-android:library:0.18.1`)
+   - Repository: https://github.com/yausername/youtubedl-android
+   - Bundled yt-dlp: Unlicense / public domain (with GPL-compatible wrapper).
+
+3. AndroidX Media3 (`media3-exoplayer`, `media3-transformer`, `media3-effect`,
+   `media3-muxer`, `media3-container`, `media3-datasource`, `media3-extractor`,
+   `media3-inspector`, `media3-ui`)
+   - License: Apache License 2.0
+
+4. Jetpack Compose & AndroidX Core / Lifecycle
+   - License: Apache License 2.0
+
+Corresponding Source Availability
+---------------------------------
+In compliance with Section 6 of the GNU General Public License v3.0, the exact
+corresponding source code for TJR Clip Studio and the pinned upstream Maglev
+commit (`e38ed92af79e9945a3eaecb63f4dc4d764926000`) is documented in README.md
+and compiled directly from source in `.github/workflows/build-apk.yml`.

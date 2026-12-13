@@ -3,16 +3,18 @@ package com.example.model
 import androidx.annotation.DrawableRes
 import com.example.R
 
-enum class VideoQuality(
-  val label: String,
-  val spec: String,
-  val estimatedSize: String,
-  val bitrateLabel: String,
-) {
-  UHD_4K("2160p 4K", "HEVC • 60 fps", "~412 MB", "28 Mbps"),
-  FHD_1080("1080p FHD", "H.264 • 60 fps", "~148 MB", "12 Mbps"),
-  HD_720("720p HD", "H.264 • 30 fps", "~68 MB", "6 Mbps"),
-  AUDIO_M4A("Audio Only", "AAC • 320 kbps", "~9.4 MB", "320 kbps"),
+data class MaglevQuality(
+  val height: Int,
+  val sizeLabel: String,
+  val detail: String,
+)
+
+enum class ExportResolution(val label: String, val shortSide: Int, val detail: String) {
+  SD_480("480p", 480, "Smaller file"),
+  HD_720("720p", 720, "HD"),
+  FHD_1080("1080p", 1080, "Full HD"),
+  QHD_1440("1440p", 1440, "2K"),
+  UHD_2160("2160p", 2160, "4K"),
 }
 
 enum class AspectRatioOption(val label: String, val ratio: Float?, val badge: String) {
@@ -42,29 +44,37 @@ data class RecentProject(
 )
 
 data class YouTubePlannerState(
-  val urlInput: String = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  val urlInput: String = "",
   val startTimestamp: String = "00:18",
   val endTimestamp: String = "00:54",
   val generatedClipLink: String? = null,
-  val previewTitle: String = "Shinjuku Rain Walk — 4K HDR Street Session",
-  val previewChannel: String = "Kuroda Visuals • 04:12",
+  val previewTitle: String = "",
+  val previewChannel: String = "",
   val isPreviewPlaying: Boolean = false,
   val errorMessage: String? = null,
 )
 
 data class MaglevDownloaderState(
-  val urlInput: String = "https://youtu.be/klyro_demo_reel?t=18",
-  val selectedQuality: VideoQuality = VideoQuality.FHD_1080,
+  val urlInput: String = "",
+  val availableQualities: List<MaglevQuality> = emptyList(),
+  val selectedQualityHeight: Int? = 1080,
+  val audioOnlyAvailable: Boolean = false,
+  val isResolvingFormats: Boolean = false,
+  val resolvedTitle: String = "",
   val status: TaskProgressStatus = TaskProgressStatus.IDLE,
   val progress: Float = 0f,
   val speedLabel: String = "0.0 MB/s",
   val etaLabel: String = "--",
   val downloadedLabel: String = "0 MB",
-  val statusMessage: String = "Ready to queue Maglev preview job",
+  val isClipProcessing: Boolean = false,
+  val clipRangeLabel: String? = null,
+  val isSavingToDevice: Boolean = false,
+  val savedToDevice: Boolean = false,
+  val statusMessage: String = "Paste a video URL, then check its available qualities.",
 )
 
 data class Mp4ImporterState(
-  val urlInput: String = "https://cdn.klyro.studio/samples/alpine_twilight_1080p.mp4",
+  val urlInput: String = "",
   val status: TaskProgressStatus = TaskProgressStatus.IDLE,
   val progress: Float = 0f,
   val downloadedMb: String = "0.0 MB",
@@ -83,6 +93,7 @@ data class LocalEditorState(
   val playheadSeconds: Float = 8f,
   val isPlaying: Boolean = false,
   val aspectRatio: AspectRatioOption = AspectRatioOption.ORIGINAL,
+  val exportResolution: ExportResolution = ExportResolution.FHD_1080,
   val cropZoom: Float = 1.0f,
   val cropOffsetX: Float = 0f,
   val cropOffsetY: Float = 0f,
@@ -103,11 +114,13 @@ data class ExportState(
   val aspectRatio: AspectRatioOption = AspectRatioOption.PORTRAIT_9_16,
   val trimSummary: String = "00:08 → 00:38 (30s)",
   val cropSummary: String = "1.00x • Centered",
+  val resolutionSummary: String = "1080p",
   val stage: ExportStage = ExportStage.IDLE,
   val progress: Float = 0f,
   val savedToMoviesFolder: Boolean = false,
   val targetPath: String = "Movies/KLYRO/KLYRO_Shinjuku_Edit.mp4",
   val shareTriggered: Boolean = false,
+  val exportedFilePath: String? = null,
 )
 
 object SampleKlyroCatalog {

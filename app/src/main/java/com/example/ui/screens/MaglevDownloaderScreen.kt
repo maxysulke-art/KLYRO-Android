@@ -53,7 +53,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.model.MaglevDownloaderState
 import com.example.model.TaskProgressStatus
-import com.example.model.VideoQuality
 import com.example.ui.components.KlyroPrimaryButton
 import com.example.ui.components.KlyroSecondaryButton
 import com.example.ui.components.KlyroStudioCard
@@ -79,10 +78,12 @@ fun MaglevDownloaderScreen(
   state: MaglevDownloaderState,
   onBack: () -> Unit,
   onUrlChange: (String) -> Unit,
-  onSelectQuality: (VideoQuality) -> Unit,
+  onFetchFormats: () -> Unit,
+  onSelectQuality: (Int?) -> Unit,
   onStartDownload: () -> Unit,
   onCancelDownload: () -> Unit,
   onOpenInEditor: () -> Unit,
+  onExportToDevice: () -> Unit,
 ) {
   val animatedProgress by animateFloatAsState(targetValue = state.progress, label = "maglev_prog")
 
@@ -144,6 +145,7 @@ fun MaglevDownloaderScreen(
 
             Surface(
               onClick = { onUrlChange("https://youtu.be/klyro_demo_reel?t=18&end=54") },
+              enabled = state.status != TaskProgressStatus.RUNNING && !state.isResolvingFormats,
               shape = RoundedCornerShape(50),
               color = KlyroSurfaceElevated,
               border = BorderStroke(1.dp, KlyroOutline),
@@ -166,9 +168,13 @@ fun MaglevDownloaderScreen(
             placeholder = "https://youtu.be/...",
             leadingIcon = Icons.Rounded.Link,
             isMonospace = true,
+            enabled = state.status != TaskProgressStatus.RUNNING && !state.isResolvingFormats,
             trailingContent = {
               if (state.urlInput.isNotEmpty()) {
-                IconButton(onClick = { onUrlChange("") }) {
+                IconButton(
+                  enabled = state.status != TaskProgressStatus.RUNNING && !state.isResolvingFormats,
+                  onClick = { onUrlChange("") },
+                ) {
                   Icon(
                     imageVector = Icons.Rounded.Clear,
                     contentDescription = "Clear URL",
@@ -181,7 +187,7 @@ fun MaglevDownloaderScreen(
           )
         }
 
-        // Video Quality Selection
+        // Resolve the real formats first; never advertise qualities the source does not contain.
         KlyroStudioCard {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -189,109 +195,94 @@ fun MaglevDownloaderScreen(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-              Icon(
-                imageVector = Icons.Rounded.HighQuality,
-                contentDescription = null,
-                tint = KlyroPurpleSoft,
-                modifier = Modifier.size(20.dp),
-              )
+              Icon(Icons.Rounded.HighQuality, contentDescription = null, tint = KlyroPurpleSoft, modifier = Modifier.size(20.dp))
               Spacer(modifier = Modifier.width(8.dp))
-              Text(
-                text = "Video Quality",
-                style = MaterialTheme.typography.titleMedium,
-                color = KlyroTextPrimary,
-              )
+              Text("Available quality", style = MaterialTheme.typography.titleMedium, color = KlyroTextPrimary)
             }
-            Text(
-              text = state.selectedQuality.bitrateLabel,
-              style = MaterialTheme.typography.labelSmall,
-              color = KlyroPurpleSoft,
-            )
+            if (state.resolvedTitle.isNotBlank()) {
+              Text(state.resolvedTitle, style = MaterialTheme.typography.labelSmall, color = KlyroTextSecondary, maxLines = 1)
+            }
           }
-
+          Spacer(modifier = Modifier.height(8.dp))
+          Text(
+            if (state.isClipProcessing) "Maglev has finished downloading the source. KLYRO is now extracting your selected timestamps." else state.clipRangeLabel?.let { "Planned clip: $it. Maglev downloads the source, then extracts this range." } ?: "KLYRO checks the source first and only shows formats it can actually download.",
+            style = MaterialTheme.typography.bodySmall,
+            color = KlyroTextSecondary,
+          )
           Spacer(modifier = Modifier.height(12.dp))
-
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            VideoQuality.entries.forEach { quality ->
-              val selected = state.selectedQuality == quality
-              Surface(
-                shape = RoundedCornerShape(14.dp),
-                color =
-                  if (selected) KlyroPurpleContainer.copy(alpha = 0.55f) else KlyroVoid.copy(alpha = 0.5f),
-                border =
-                  BorderStroke(
-                    width = 1.dp,
-                    color = if (selected) KlyroPurple else KlyroOutline,
-                  ),
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(enabled = state.status != TaskProgressStatus.RUNNING) {
-                      onSelectQuality(quality)
-                    }
-                    .testTag("maglev_quality_${quality.name}"),
-              ) {
-                Row(
-                  modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                  verticalAlignment = Alignment.CenterVertically,
+          KlyroSecondaryButton(
+            text = if (state.isResolvingFormats) "Checking source…" else "Check available qualities",
+            icon = Icons.Rounded.HighQuality,
+            onClick = onFetchFormats,
+            modifier = Modifier.fillMaxWidth().testTag("maglev_check_formats_button"),
+          )
+          if (state.availableQualities.isNotEmpty() || state.audioOnlyAvailable) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              state.availableQualities.forEach { quality ->
+                val selected = state.selectedQualityHeight == quality.height
+                Surface(
+                  shape = RoundedCornerShape(14.dp),
+                  color = if (selected) KlyroPurpleContainer.copy(alpha = 0.55f) else KlyroVoid.copy(alpha = 0.5f),
+                  border = BorderStroke(1.dp, if (selected) KlyroPurple else KlyroOutline),
+                  modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .clickable(enabled = state.status != TaskProgressStatus.RUNNING && !state.isResolvingFormats) {
+                      onSelectQuality(quality.height)
+                    }.testTag("maglev_quality_${quality.height}p"),
                 ) {
-                  RadioButton(
-                    selected = selected,
-                    onClick = {
-                      if (state.status != TaskProgressStatus.RUNNING) onSelectQuality(quality)
-                    },
-                    colors =
-                      RadioButtonDefaults.colors(
-                        selectedColor = KlyroPurple,
-                        unselectedColor = KlyroTextMuted,
-                      ),
-                  )
-                  Spacer(modifier = Modifier.width(6.dp))
-                  Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                      text = quality.label,
-                      style = MaterialTheme.typography.titleMedium,
-                      color = KlyroTextPrimary,
+                  Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(
+                      selected = selected,
+                      onClick = { if (state.status != TaskProgressStatus.RUNNING) onSelectQuality(quality.height) },
+                      colors = RadioButtonDefaults.colors(selectedColor = KlyroPurple, unselectedColor = KlyroTextMuted),
                     )
-                    Text(
-                      text = quality.spec,
-                      style = MaterialTheme.typography.bodySmall,
-                      color = KlyroTextSecondary,
-                    )
+                    Spacer(Modifier.width(6.dp))
+                    Column(Modifier.weight(1f)) {
+                      Text("${quality.height}p", style = MaterialTheme.typography.titleMedium, color = KlyroTextPrimary)
+                      Text(quality.detail, style = MaterialTheme.typography.bodySmall, color = KlyroTextSecondary)
+                    }
+                    Surface(shape = RoundedCornerShape(8.dp), color = KlyroSurfaceElevated, border = BorderStroke(1.dp, KlyroOutline)) {
+                      Text(quality.sizeLabel, fontFamily = KlyroMonoFontFamily, style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) KlyroPurpleSoft else KlyroTextSecondary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                    }
                   }
-                  Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = KlyroSurfaceElevated,
-                    border = BorderStroke(1.dp, KlyroOutline),
-                  ) {
-                    Text(
-                      text = quality.estimatedSize,
-                      fontFamily = KlyroMonoFontFamily,
-                      style = MaterialTheme.typography.labelMedium,
-                      color = if (selected) KlyroPurpleSoft else KlyroTextSecondary,
-                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
+                }
+              }
+              if (state.audioOnlyAvailable && state.clipRangeLabel == null) {
+                val selected = state.selectedQualityHeight == null
+                Surface(
+                  shape = RoundedCornerShape(14.dp),
+                  color = if (selected) KlyroPurpleContainer.copy(alpha = 0.55f) else KlyroVoid.copy(alpha = 0.5f),
+                  border = BorderStroke(1.dp, if (selected) KlyroPurple else KlyroOutline),
+                  modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .clickable(enabled = state.status != TaskProgressStatus.RUNNING) { onSelectQuality(null) }
+                    .testTag("maglev_quality_audio"),
+                ) {
+                  Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = selected, onClick = { onSelectQuality(null) })
+                    Spacer(Modifier.width(6.dp))
+                    Column {
+                      Text("Audio only", style = MaterialTheme.typography.titleMedium, color = KlyroTextPrimary)
+                      Text("Audio format supplied by source", style = MaterialTheme.typography.bodySmall, color = KlyroTextSecondary)
+                    }
                   }
                 }
               }
             }
-          }
-
-          Spacer(modifier = Modifier.height(16.dp))
-
-          KlyroPrimaryButton(
-            text =
-              when (state.status) {
-                TaskProgressStatus.RUNNING -> "Downloading Preview…"
+            Spacer(modifier = Modifier.height(16.dp))
+            KlyroPrimaryButton(
+              text = when (state.status) {
+                TaskProgressStatus.RUNNING -> "Downloading…"
                 TaskProgressStatus.COMPLETED -> "Download Again"
-                else -> "Download (${state.selectedQuality.label})"
+                else -> if (state.selectedQualityHeight == null) "Download audio" else "Download ${state.selectedQualityHeight}p"
               },
-            icon = Icons.Rounded.Download,
-            enabled = state.urlInput.isNotBlank() && state.status != TaskProgressStatus.RUNNING,
-            onClick = onStartDownload,
-            modifier = Modifier.testTag("maglev_download_button"),
-          )
+              icon = Icons.Rounded.Download,
+              enabled = state.urlInput.isNotBlank() && state.status != TaskProgressStatus.RUNNING && !state.isResolvingFormats,
+              onClick = onStartDownload,
+              modifier = Modifier.testTag("maglev_download_button"),
+            )
+          }
         }
 
         // Download Progress & Cancellation UI
@@ -317,8 +308,8 @@ fun MaglevDownloaderScreen(
                 Text(
                   text =
                     when (state.status) {
-                      TaskProgressStatus.RUNNING -> "Transferring Preview"
-                      TaskProgressStatus.COMPLETED -> "Preview Ready"
+                      TaskProgressStatus.RUNNING -> if (state.isClipProcessing) "Extracting Selected Clip" else "Downloading Video"
+                      TaskProgressStatus.COMPLETED -> "Download Complete"
                       TaskProgressStatus.CANCELLED -> "Transfer Cancelled"
                       TaskProgressStatus.IDLE -> ""
                     },
@@ -397,12 +388,25 @@ fun MaglevDownloaderScreen(
                 )
               }
               TaskProgressStatus.COMPLETED -> {
-                KlyroSecondaryButton(
-                  text = "Open in Local Video Editor",
-                  icon = Icons.Rounded.ContentCut,
-                  onClick = onOpenInEditor,
-                  modifier = Modifier.fillMaxWidth().testTag("maglev_open_editor_button"),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                  KlyroPrimaryButton(
+                    text = "Open in Local Video Editor",
+                    icon = Icons.Rounded.ContentCut,
+                    onClick = onOpenInEditor,
+                    modifier = Modifier.fillMaxWidth().testTag("maglev_open_editor_button"),
+                  )
+                  KlyroSecondaryButton(
+                    text = when {
+                      state.savedToDevice -> "Saved to Device"
+                      state.isSavingToDevice -> "Saving to Device…"
+                      else -> "Export Video to Device"
+                    },
+                    icon = Icons.Rounded.Download,
+                    onClick = onExportToDevice,
+                    enabled = !state.isSavingToDevice && !state.savedToDevice && state.selectedQualityHeight != null,
+                    modifier = Modifier.fillMaxWidth().testTag("maglev_export_to_device_button"),
+                  )
+                }
               }
               else -> Unit
             }
@@ -410,7 +414,7 @@ fun MaglevDownloaderScreen(
         }
 
         PrototypeNoticeBanner(
-          text = "Maglev Downloader simulates queue states and transfer telemetry. Actual media extraction requires a native Android downloader backend.",
+          text = "Maglev uses the native downloader for supported video pages. Site compatibility and native-core availability may vary.",
         )
       }
     }

@@ -76,7 +76,10 @@ fun KlyroNavGraph(
       HomeScreen(
         recentProjects = recentProjects,
         onNavigateToYouTubePlanner = { navController.navigate(KlyroRoutes.YOUTUBE_PLANNER) },
-        onNavigateToMaglev = { navController.navigate(KlyroRoutes.MAGLEV_DOWNLOADER) },
+        onNavigateToMaglev = {
+          viewModel.prepareFullVideoDownload()
+          navController.navigate(KlyroRoutes.MAGLEV_DOWNLOADER)
+        },
         onNavigateToMp4Importer = { navController.navigate(KlyroRoutes.MP4_IMPORTER) },
         onNavigateToEditor = { navController.navigate(KlyroRoutes.LOCAL_EDITOR) },
         onOpenRecentProject = { project ->
@@ -108,6 +111,7 @@ fun KlyroNavGraph(
         state = maglevState,
         onBack = { navController.popBackStack() },
         onUrlChange = viewModel::updateMaglevUrl,
+        onFetchFormats = viewModel::fetchMaglevFormats,
         onSelectQuality = viewModel::selectMaglevQuality,
         onStartDownload = viewModel::startMaglevDownload,
         onCancelDownload = viewModel::cancelMaglevDownload,
@@ -115,6 +119,7 @@ fun KlyroNavGraph(
           viewModel.loadMaglevResultIntoEditor()
           navController.navigate(KlyroRoutes.LOCAL_EDITOR)
         },
+        onExportToDevice = viewModel::saveMaglevResultToDevice,
       )
     }
 
@@ -141,6 +146,7 @@ fun KlyroNavGraph(
         onTogglePlayback = viewModel::toggleEditorPlayback,
         onTrimChange = viewModel::updateTrimRange,
         onAspectRatioChange = viewModel::updateAspectRatio,
+        onExportResolutionChange = viewModel::updateExportResolution,
         onCropZoomChange = viewModel::updateCropZoom,
         onCropOffsetChange = viewModel::updateCropOffset,
         onResetCrop = viewModel::resetCrop,
@@ -159,7 +165,7 @@ fun KlyroNavGraph(
         onBackHome = {
           navController.popBackStack(KlyroRoutes.HOME, inclusive = false)
         },
-        onRetryExport = viewModel::startSimulatedExport,
+        onRetryExport = viewModel::startExport,
         onCancelExport = viewModel::cancelExport,
         onSaveToMovies = viewModel::markSavedToMoviesKlyro,
         onShareTriggered = viewModel::markShareTriggered,

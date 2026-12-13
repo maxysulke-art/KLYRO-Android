@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,6 +53,8 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -71,7 +74,17 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
 import com.example.model.AspectRatioOption
+import com.example.model.ExportResolution
 import com.example.model.LocalEditorState
 import com.example.model.SampleKlyroCatalog
 import com.example.ui.components.KlyroPrimaryButton
@@ -92,6 +105,7 @@ import com.example.ui.theme.KlyroTextPrimary
 import com.example.ui.theme.KlyroTextSecondary
 import com.example.ui.theme.KlyroVoid
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 fun LocalVideoEditorScreen(
   state: LocalEditorState,
@@ -101,6 +115,7 @@ fun LocalVideoEditorScreen(
   onTogglePlayback: () -> Unit,
   onTrimChange: (start: Float, end: Float) -> Unit,
   onAspectRatioChange: (AspectRatioOption) -> Unit,
+  onExportResolutionChange: (ExportResolution) -> Unit,
   onCropZoomChange: (Float) -> Unit,
   onCropOffsetChange: (Float, Float) -> Unit,
   onResetCrop: () -> Unit,
@@ -108,6 +123,49 @@ fun LocalVideoEditorScreen(
   onExport: () -> Unit,
 ) {
   val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+  val player = remember(state.pickedVideoUri) {
+    state.pickedVideoUri?.let { uriString ->
+      ExoPlayer.Builder(context).build().apply {
+        setMediaItem(MediaItem.fromUri(Uri.parse(uriString)))
+        prepare()
+      }
+    }
+  }
+  DisposableEffect(player) {
+    onDispose { player?.release() }
+  }
+  DisposableEffect(player, lifecycleOwner, state.isPlaying) {
+    val observer = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_STOP -> player?.pause()
+        Lifecycle.Event.ON_START -> {
+          if (state.isPlaying) player?.play()
+        }
+        else -> Unit
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+  LaunchedEffect(player, state.isPlaying, state.trimStartSeconds, state.trimEndSeconds) {
+    if (player != null) {
+      if (state.isPlaying) {
+        val startMs = (state.trimStartSeconds * 1000f).toLong()
+        val endMs = (state.trimEndSeconds * 1000f).toLong()
+        player.seekTo(startMs)
+        player.play()
+        while (true) {
+          delay(80L)
+          if (endMs > startMs && player.currentPosition >= endMs) {
+            player.seekTo(startMs)
+          }
+        }
+      } else {
+        player.pause()
+      }
+    }
+  }
   var selectedTab by remember { mutableIntStateOf(0) } // 0 = Trim, 1 = Crop, 2 = Ratio
 
   val videoPickerLauncher =
@@ -225,12 +283,17 @@ fun LocalVideoEditorScreen(
                   .clickable(onClick = onTogglePlayback)
                   .testTag("editor_video_preview"),
             ) {
-              Image(
-                painter = painterResource(id = state.previewRes),
-                contentDescription = "Video editor preview frame",
-                contentScale = ContentScale.Crop,
-                modifier =
-                  Modifier
+              if (player != null) {
+                AndroidView(
+                  factory = { viewContext ->
+                    PlayerView(viewContext).apply {
+                      this.player = player
+                      useController = false
+                      resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    }
+                  },
+                  update = { view -> view.player = player },
+                  modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                       scaleX = state.cropZoom
@@ -238,7 +301,22 @@ fun LocalVideoEditorScreen(
                       translationX = state.cropOffsetX * (size.width * 0.25f)
                       translationY = state.cropOffsetY * (size.height * 0.25f)
                     },
-              )
+                )
+              } else {
+                Image(
+                  painter = painterResource(id = state.previewRes),
+                  contentDescription = "Sample video preview frame",
+                  contentScale = ContentScale.Crop,
+                  modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                      scaleX = state.cropZoom
+                      scaleY = state.cropZoom
+                      translationX = state.cropOffsetX * (size.width * 0.25f)
+                      translationY = state.cropOffsetY * (size.height * 0.25f)
+                    },
+                )
+              }
 
               if (state.showRuleOfThirds) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -571,6 +649,65 @@ fun LocalVideoEditorScreen(
           }
         }
 
+        // Output resolution selector
+        KlyroStudioCard {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "Export Resolution",
+              style = MaterialTheme.typography.titleMedium,
+              color = KlyroTextPrimary,
+            )
+            Text(
+              text = "OUTPUT",
+              style = MaterialTheme.typography.labelSmall,
+              color = KlyroTextMuted,
+            )
+          }
+          Spacer(modifier = Modifier.height(10.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            ExportResolution.entries.forEach { option ->
+              val selected = state.exportResolution == option
+              Surface(
+                onClick = { onExportResolutionChange(option) },
+                shape = RoundedCornerShape(12.dp),
+                color = if (selected) KlyroPurpleContainer else KlyroVoid.copy(alpha = 0.6f),
+                border = BorderStroke(1.dp, if (selected) KlyroPurple else KlyroOutline),
+                modifier = Modifier.testTag("export_resolution_${option.name}"),
+              ) {
+                Column(
+                  modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                  Text(
+                    text = option.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) KlyroPurpleSoft else KlyroTextPrimary,
+                  )
+                  Text(
+                    text = option.detail,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) KlyroMint else KlyroTextMuted,
+                  )
+                }
+              }
+            }
+          }
+          Spacer(modifier = Modifier.height(6.dp))
+          Text(
+            text = "Output is capped to your source video's resolution to avoid artificial upscaling.",
+            style = MaterialTheme.typography.bodySmall,
+            color = KlyroTextMuted,
+          )
+        }
+
         // Export CTA
         KlyroPrimaryButton(
           text = "Export Video",
@@ -580,7 +717,7 @@ fun LocalVideoEditorScreen(
         )
 
         PrototypeNoticeBanner(
-          text = "Device video picker uses Android Photo Picker. Trim, crop & aspect preview require native Media3 Transformer for real rendering.",
+          text = "Imported videos preview locally with ExoPlayer. Media3 Transformer renders the selected trim and crop.",
           modifier = Modifier.padding(bottom = 12.dp),
         )
       }
