@@ -339,7 +339,9 @@ object MaglevDownloaderEngine {
             baseSnake["stream"] = Json.snakeify(streamSel) as Map<String, Any?>
             baseSnake["stream_chunks"] = DEFAULT_STREAM_CHUNKS
             if (option.audioOnly) baseSnake["extract_audio"] = true
-            return Json.parseObject(NativeCore.nativeAddDownload(option.video.url, Json.toJson(baseSnake)))
+            return attachDuplicateDownload(
+                Json.parseObject(NativeCore.nativeAddDownload(option.video.url, Json.toJson(baseSnake))),
+            )
         }
 
         if (option.audio != null) {
@@ -347,7 +349,47 @@ object MaglevDownloaderEngine {
         } else {
             baseSnake["segments"] = DEFAULT_SEGMENTS
         }
-        return Json.parseObject(NativeCore.nativeAddDownload(option.video.url, Json.toJson(baseSnake)))
+        return attachDuplicateDownload(
+            Json.parseObject(NativeCore.nativeAddDownload(option.video.url, Json.toJson(baseSnake))),
+        )
+    }
+
+    /**
+     * Reattach to a queue item when Maglev reports DUPLICATE. Retrying a paused or failed item
+     * must not create a second record or turn a valid existing download into a dead-end error.
+     */
+    private fun attachDuplicateDownload(addResult: Map<String, Any?>): Map<String, Any?> {
+        if (addResult["ok"] == true || addResult["code"] != "DUPLICATE") return addResult
+        val id = addResult["id"] as? String
+            ?: return Json.failure("DUPLICATE_NOT_FOUND", "Maglev reported a duplicate without its download id.")
+
+        val listResult = Json.parseObject(NativeCore.nativeListTorrents())
+        if (listResult["ok"] != true) {
+            return Json.failure(
+                "DUPLICATE_LOOKUP_FAILED",
+                listResult["message"] as? String ?: "KLYRO couldn't reconnect to the existing download.",
+            )
+        }
+        val existing = Json.list(listResult["downloads"]).firstOrNull { it["id"] == id }
+            ?: return Json.failure("DUPLICATE_NOT_FOUND", "The existing Maglev download is no longer in its queue.")
+
+        when (existing["state"] as? String) {
+            "error" -> {
+                val retry = Json.parseObject(NativeCore.nativeRetryDownload(id))
+                if (retry["ok"] != true) return retry
+            }
+            "paused" -> {
+                if (existing["paused_by"] == "user") {
+                    val resume = Json.parseObject(NativeCore.nativeResumeDownload(id))
+                    if (resume["ok"] != true) return resume
+                }
+            }
+            "needs_link" -> return Json.failure(
+                "NEEDS_LINK",
+                "The existing download needs a refreshed source link. Check the video URL again and retry.",
+            )
+        }
+        return mapOf("ok" to true, "id" to id)
     }
 
     private fun drivePendingMuxes(context: Context, downloads: List<Map<String, Any?>>) {
