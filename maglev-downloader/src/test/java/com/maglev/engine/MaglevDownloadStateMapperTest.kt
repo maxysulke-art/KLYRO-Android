@@ -4,9 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import kotlin.io.path.createTempDirectory
 
 class MaglevDownloadStateMapperTest {
-    private val folder = createTempDir(prefix = "klyro-state-test")
+    private val folder: File = createTempDirectory("klyro-state-test").toFile()
 
     @Test
     fun queuedDoesNotMasqueradeAsDownloading() {
