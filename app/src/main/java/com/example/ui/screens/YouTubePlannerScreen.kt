@@ -2,14 +2,6 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import android.webkit.JavascriptInterface
-import android.webkit.WebChromeClient
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.webkit.CookieManager
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import androidx.compose.ui.viewinterop.AndroidView
 
 
 import androidx.compose.foundation.layout.Arrangement
@@ -70,13 +62,11 @@ import kotlin.math.roundToInt
 
 import com.example.model.SampleKlyroCatalog
 import com.example.model.YouTubePlannerState
-import com.example.domain.YouTubeParser
 import com.example.ui.components.KlyroPrimaryButton
 import com.example.ui.components.KlyroSecondaryButton
 import com.example.ui.components.KlyroStudioCard
 import com.example.ui.components.KlyroTextField
 import com.example.ui.components.KlyroTopBar
-import com.example.ui.components.PrototypeNoticeBanner
 import com.example.ui.theme.KlyroCoral
 import com.example.ui.theme.KlyroCoralContainer
 import com.example.ui.theme.KlyroMint
@@ -135,33 +125,6 @@ fun YouTubePlannerScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
-        // Official YouTube embedded player. Playback errors switch to the real thumbnail.
-        KlyroStudioCard(contentPadding = PaddingValues(12.dp)) {
-          YouTubeEmbeddedPreview(
-            videoId = YouTubeParser.extractYouTubeId(state.urlInput),
-            startSeconds = parsedStart,
-            endSeconds = parsedEnd,
-            modifier = Modifier.fillMaxWidth()
-          )
-          Spacer(modifier = Modifier.height(10.dp))
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = if (YouTubeParser.extractYouTubeId(state.urlInput) != null) "YOUTUBE VIDEO PREVIEW" else "PASTE A YOUTUBE URL",
-              style = MaterialTheme.typography.labelSmall,
-              color = KlyroTextSecondary,
-            )
-            Text(
-              text = validDuration?.let { "CLIP ${it}s" } ?: "CHECK RANGE",
-              style = MaterialTheme.typography.labelSmall,
-              color = if (validDuration != null) KlyroMint else KlyroCoral,
-            )
-          }
-        }
-
         // Source URL & Timestamp Controls
         KlyroStudioCard {
           Text(
@@ -369,9 +332,6 @@ fun YouTubePlannerScreen(
           }
         }
 
-        PrototypeNoticeBanner(
-          text = "The official YouTube player is used for preview. If embedding is blocked, KLYRO shows the video thumbnail; Maglev handles downloading separately.",
-        )
       }
     }
   }
@@ -383,148 +343,4 @@ fun YouTubePlannerScreen(
 private fun formatPlannerTime(totalSeconds: Int): String {
   val safeSeconds = totalSeconds.coerceAtLeast(0)
   return "%02d:%02d".format(safeSeconds / 60, safeSeconds % 60)
-}
-
-@Composable
-private fun YouTubeEmbeddedPreview(
-  videoId: String?,
-  startSeconds: Int,
-  endSeconds: Int,
-  modifier: Modifier = Modifier,
-) {
-  val unavailable = remember(videoId) { mutableStateOf(false) }
-  val start = startSeconds.coerceAtLeast(0)
-  val end = endSeconds.takeIf { it > start } ?: (start + 1)
-  val playerHtml = remember(videoId, start, end) {
-    if (videoId == null) {
-      """
-        <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
-        <body style="margin:0;background:#101014;color:#a7a7b2;font:14px sans-serif;display:flex;align-items:center;justify-content:center;height:100vh">
-        Paste a valid YouTube URL to load its preview.
-        </body></html>
-      """.trimIndent()
-    } else {
-      """
-        <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-        <style>
-          html,body,#player{margin:0;width:100%;height:100%;background:#101014;overflow:hidden}
-          #poster{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:#101014;cursor:pointer}
-          #poster img{width:100%;height:100%;object-fit:cover}
-          #play{position:absolute;width:64px;height:64px;border:0;border-radius:50%;background:rgba(124,92,255,.96);color:white;font-size:28px;box-shadow:0 8px 28px rgba(0,0,0,.45)}
-          #posterText{position:absolute;left:12px;bottom:12px;padding:8px 11px;border-radius:8px;background:rgba(12,12,16,.88);color:#fff;font:700 11px Arial,sans-serif;letter-spacing:.6px}
-        </style></head>
-        <body><div id="player"></div>
-        <div id="poster" onclick="startPreview()">
-          <img src="https://i.ytimg.com/vi/$videoId/hqdefault.jpg" alt="Video thumbnail"
-            onerror="this.onerror=null;this.src='https://img.youtube.com/vi/$videoId/mqdefault.jpg';">
-          <button id="play" type="button" aria-label="Play preview">▶</button>
-          <div id="posterText">TAP TO PREVIEW</div>
-        </div>
-        <script>
-        var player; var playerReady=false; var fallbackSent=false; var pendingPlay=false;
-        function startPreview(){
-          pendingPlay=true;
-          if(playerReady && player){try{player.playVideo();}catch(error){failPreview(-4);}}
-        }
-        function failPreview(code){
-          if(fallbackSent)return; fallbackSent=true;
-          try{KlyroBridge.onPlayerError(code);}catch(ignore){}
-        }
-        function onYouTubeIframeAPIReady(){
-          try {
-            player=new YT.Player('player',{width:'100%',height:'100%',videoId:'$videoId',
-              playerVars:{playsinline:1,controls:1,rel:0,fs:1,start:$start,end:$end,enablejsapi:1,origin:'https://www.youtube.com'},
-              events:{
-                onReady:function(e){playerReady=true;if(pendingPlay){e.target.playVideo();}},
-                onStateChange:function(e){
-                  if(e.data===1){var poster=document.getElementById('poster');if(poster){poster.style.display='none';}}
-                },
-                onError:function(e){failPreview(e.data); }
-              }});
-          } catch(error) { failPreview(-2); }
-        }
-        var tag=document.createElement('script');
-        tag.src='https://www.youtube.com/iframe_api';
-        tag.onerror=function(){failPreview(-3);};
-        document.head.appendChild(tag);
-        setTimeout(function(){if(!playerReady){failPreview(-1);}},9000);
-        </script></body></html>
-      """.trimIndent()
-    }
-  }
-  val thumbnailHtml = remember(videoId) {
-    if (videoId == null) playerHtml else """
-      <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
-      <style>
-        html,body{margin:0;width:100%;height:100%;background:#101014;color:#fff;font-family:Arial,sans-serif}
-        .frame{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#101014}
-        img{width:100%;height:100%;object-fit:contain}
-        .label{position:absolute;left:12px;bottom:12px;background:rgba(12,12,16,.9);padding:9px 12px;border-radius:7px;font-size:12px;font-weight:700;letter-spacing:.5px}
-        .missing{display:none;color:#a7a7b2;font-size:13px;font-weight:600}
-      </style></head><body><div class="frame">
-      <img id="thumb" src="https://i.ytimg.com/vi/$videoId/hqdefault.jpg" alt="YouTube thumbnail"
-        onerror="if(this.dataset.retry!=='1'){this.dataset.retry='1';this.src='https://img.youtube.com/vi/$videoId/mqdefault.jpg';}else{this.style.display='none';document.getElementById('missing').style.display='block';}">
-      <div id="missing" class="missing">THUMBNAIL UNAVAILABLE</div>
-      <div class="label">PREVIEW ISN'T AVAILABLE</div></div></body></html>
-    """.trimIndent()
-  }
-  val html = if (unavailable.value && videoId != null) thumbnailHtml else playerHtml
-
-  AndroidView(
-    modifier = modifier
-      .fillMaxWidth()
-      .heightIn(min = 200.dp)
-      .aspectRatio(16f / 9f)
-      .clip(RoundedCornerShape(14.dp))
-      .testTag("planner_video_preview"),
-    factory = { ctx ->
-      val showFallback: () -> Unit = {
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
-          unavailable.value = true
-        }
-      }
-      WebView(ctx).apply {
-        setBackgroundColor(android.graphics.Color.rgb(16, 16, 20))
-        settings.javaScriptEnabled = true
-        settings.domStorageEnabled = true
-        settings.mediaPlaybackRequiresUserGesture = true
-        settings.javaScriptCanOpenWindowsAutomatically = false
-        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-        webViewClient = object : WebViewClient() {
-          override fun onReceivedError(
-            view: WebView?,
-            request: WebResourceRequest?,
-            error: WebResourceError?,
-          ) {
-            if (request?.isForMainFrame == true) showFallback()
-          }
-
-          override fun onReceivedHttpError(
-            view: WebView?,
-            request: WebResourceRequest?,
-            errorResponse: android.webkit.WebResourceResponse?,
-          ) {
-            if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 200) >= 400) {
-              showFallback()
-            }
-          }
-        }
-        webChromeClient = WebChromeClient()
-        addJavascriptInterface(object {
-          @JavascriptInterface
-          fun onPlayerError(errorCode: Int) {
-            showFallback()
-          }
-        }, "KlyroBridge")
-        tag = html
-        loadDataWithBaseURL("https://www.youtube.com/", html, "text/html", "UTF-8", null)
-      }
-    },
-    update = { webView ->
-      if (webView.tag != html) {
-        webView.tag = html
-        webView.loadDataWithBaseURL("https://www.youtube.com/", html, "text/html", "UTF-8", null)
-      }
-    },
-  )
 }

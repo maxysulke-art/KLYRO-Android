@@ -347,13 +347,42 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         statusMessage = "Starting ${selectedHeight?.let { "${it}p" } ?: "audio"} download for ${info.title}…") }
       MaglevDownloaderEngine.download(getApplication(), info, option, url).collect { item ->
         when (item) {
-          MaglevDownloadState.Preparing -> _maglevState.update { it.copy(statusMessage = "Preparing native Maglev download…") }
+          MaglevDownloadState.Preparing -> _maglevState.update { it.copy(statusMessage = "Checking source and preparing the download…") }
           is MaglevDownloadState.Downloading -> {
             activeMaglevDownloadId = item.downloadId
             _maglevState.update { it.copy(progress = item.progress.coerceIn(0f, 1f),
               downloadedLabel = "%.1f MB".format(Locale.US, item.downloadedBytes / 1_000_000f),
               speedLabel = "%.1f MB/s".format(Locale.US, item.speedBps / 1_000_000f),
               etaLabel = "Downloading", statusMessage = "Downloading with Maglev…") }
+          }
+          is MaglevDownloadState.Waiting -> {
+            activeMaglevDownloadId = item.downloadId
+            _maglevState.update { it.copy(
+              progress = item.progress,
+              speedLabel = "0 MB/s",
+              etaLabel = "Waiting",
+              statusMessage = "Waiting for an available download slot…"
+            ) }
+          }
+          is MaglevDownloadState.Paused -> {
+            activeMaglevDownloadId = null
+            val reason = when (item.reason) {
+              "user" -> "Paused manually"
+              "wifi_only", "network" -> "Paused by network rules"
+              "vpn_only" -> "Waiting for the required VPN"
+              "charging_only", "battery" -> "Paused by battery rules"
+              "schedule" -> "Paused by download schedule"
+              "offline" -> "Waiting for a network connection"
+              "storage_full" -> "Paused because device storage is full"
+              else -> "Paused by Maglev (${item.reason})"
+            }
+            _maglevState.update { it.copy(
+              status = TaskProgressStatus.IDLE,
+              progress = item.progress,
+              speedLabel = "0 MB/s",
+              etaLabel = "--",
+              statusMessage = "${reason}. Fix the condition, then start the download again."
+            ) }
           }
           is MaglevDownloadState.Muxing -> {
             activeMaglevDownloadId = item.downloadId

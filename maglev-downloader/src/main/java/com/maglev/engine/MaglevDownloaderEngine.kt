@@ -67,6 +67,8 @@ sealed interface MaglevDownloadState {
         val progress: Float,
     ) : MaglevDownloadState
 
+    data class Waiting(val downloadId: String, val progress: Float) : MaglevDownloadState
+    data class Paused(val downloadId: String, val reason: String, val progress: Float) : MaglevDownloadState
     data class Muxing(val downloadId: String) : MaglevDownloadState
     data class Completed(val downloadId: String, val file: File, val fileName: String) : MaglevDownloadState
     data class Failed(val code: String, val message: String) : MaglevDownloadState
@@ -76,8 +78,8 @@ sealed interface MaglevDownloadState {
 object MaglevDownloaderEngine {
     private const val TAG = "MaglevDownloaderEngine"
     private const val POLL_INTERVAL_MS = 250L
-    private const val DEFAULT_SEGMENTS = 4
-    private const val DEFAULT_STREAM_CHUNKS = 4
+    private const val DEFAULT_SEGMENTS = 8
+    private const val DEFAULT_STREAM_CHUNKS = 6
     private const val REASON_STARTUP = "startup"
 
     private val lifecycleLock = Any()
@@ -156,40 +158,51 @@ object MaglevDownloaderEngine {
         pageUrl: String,
     ): Flow<MaglevDownloadState> = flow {
         val appCtx = context.applicationContext
-        emit(MaglevDownloadState.Preparing)
-
-        val initErr = ensureNativeInitialized(appCtx)
-        if (initErr != null) {
-            emit(initErr)
-            return@flow
-        }
-
-        val downloadDir = downloadsDir(appCtx).apply { mkdirs() }
-        sweepWorkOnce(appCtx, downloadDir)
-
-        val addResult = addVideoDownload(
-            info = info.rawInfo,
-            option = option.rawOption,
-            pageUrl = pageUrl,
-            folder = downloadDir.absolutePath,
-        )
-        if (addResult["ok"] != true) {
-            val code = addResult["code"] as? String ?: "ADD_FAILED"
-            val msg = addResult["message"] as? String ?: "Could not start Maglev download."
-            emit(MaglevDownloadState.Failed(code, msg))
-            return@flow
-        }
-
-        val downloadId = (addResult["id"] as? String)
-            ?: (addResult["value"] as? Map<*, *>)?.get("id") as? String
-        if (downloadId.isNullOrBlank()) {
-            emit(MaglevDownloadState.Failed("INTERNAL", "Maglev engine did not return a download id."))
-            return@flow
-        }
-
+        var activeDownloadId: String? = null
         try {
+            emit(MaglevDownloadState.Preparing)
+
+            val initErr = ensureNativeInitialized(appCtx)
+            if (initErr != null) {
+                emit(initErr)
+                return@flow
+            }
+
+            val downloadDir = downloadsDir(appCtx)
+            if (!downloadDir.exists() && !downloadDir.mkdirs()) {
+                emit(MaglevDownloadState.Failed("STORAGE_UNAVAILABLE", "KLYRO could not create its download folder. Check device storage and free space."))
+                return@flow
+            }
+            sweepWorkOnce(appCtx, downloadDir)
+
+            val addResult = addVideoDownload(
+                info = info.rawInfo,
+                option = option.rawOption,
+                pageUrl = pageUrl,
+                folder = downloadDir.absolutePath,
+            )
+            if (addResult["ok"] != true) {
+                val code = addResult["code"] as? String ?: "ADD_FAILED"
+                val msg = addResult["message"] as? String ?: "Could not start Maglev download."
+                emit(MaglevDownloadState.Failed(code, msg))
+                return@flow
+            }
+
+            val downloadId = (addResult["id"] as? String)
+                ?: (addResult["value"] as? Map<*, *>)?.get("id") as? String
+            if (downloadId.isNullOrBlank()) {
+                emit(MaglevDownloadState.Failed("INTERNAL", "Maglev engine did not return a download id."))
+                return@flow
+            }
+            activeDownloadId = downloadId
+
             while (currentCoroutineContext().isActive) {
                 val listRes = Json.parseObject(NativeCore.nativeListTorrents())
+                if (listRes["ok"] == false) {
+                    val message = listRes["message"] as? String ?: "Maglev could not read its download queue."
+                    emit(MaglevDownloadState.Failed("QUEUE_READ_FAILED", message))
+                    return@flow
+                }
                 val downloads = Json.list(listRes["downloads"])
                 drivePendingMuxes(appCtx, downloads)
 
@@ -199,54 +212,34 @@ object MaglevDownloaderEngine {
                     return@flow
                 }
 
-                when (val state = item["state"] as? String ?: "") {
-                    "finished" -> {
-                        val folder = item["folder"] as? String ?: downloadDir.absolutePath
-                        val name = item["name"] as? String ?: VideoSiteInfo.fileName(info.rawInfo, option.rawOption)
-                        val outFile = File(folder, name)
-                        if (!outFile.isFile || outFile.length() <= 0L) {
-                            emit(MaglevDownloadState.Failed("MISSING_OUTPUT", "Download finished, but output file is missing."))
-                        } else {
-                            emit(MaglevDownloadState.Completed(downloadId, outFile, name))
-                        }
-                        return@flow
-                    }
-                    "error", "gone" -> {
-                        val errMsg = (item["error"] as? String)?.takeIf { it.isNotBlank() }
-                            ?: (item["notice"] as? String)?.takeIf { it.isNotBlank() }
-                            ?: "Download failed ($state)."
-                        emit(MaglevDownloadState.Failed("DOWNLOAD_ERROR", errMsg))
-                        return@flow
-                    }
-                    "verifying" -> {
-                        emit(MaglevDownloadState.Muxing(downloadId))
-                    }
-                    else -> {
-                        val size = Json.long(item["size"])
-                        val downloaded = Json.long(item["downloaded"])
-                        val speedBps = Json.long(item["down_bps"])
-                        val progress = if (size > 0L) {
-                            (downloaded.toDouble() / size.toDouble()).toFloat().coerceIn(0f, 1f)
-                        } else {
-                            0f
-                        }
-                        emit(
-                            MaglevDownloadState.Downloading(
-                                downloadId = downloadId,
-                                downloadedBytes = downloaded,
-                                totalBytes = size,
-                                speedBps = speedBps,
-                                progress = progress,
-                            ),
-                        )
-                    }
+                val mapped = MaglevDownloadStateMapper.map(
+                    item = item,
+                    downloadId = downloadId,
+                    defaultFolder = downloadDir,
+                    fallbackName = VideoSiteInfo.fileName(info.rawInfo, option.rawOption),
+                )
+                emit(mapped)
+                when (mapped) {
+                    is MaglevDownloadState.Completed,
+                    is MaglevDownloadState.Failed,
+                    is MaglevDownloadState.Paused -> return@flow
+                    else -> Unit
                 }
                 delay(POLL_INTERVAL_MS)
             }
             emit(MaglevDownloadState.Cancelled)
-        } catch (_: CancellationException) {
-            runCatching { NativeCore.nativeCancelDownload(downloadId) }
-            throw CancellationException("Download cancelled")
+        } catch (cancelled: CancellationException) {
+            activeDownloadId?.let { id -> runCatching { NativeCore.nativeCancelDownload(id) } }
+            throw cancelled
+        } catch (failure: Throwable) {
+            Log.e(TAG, "Maglev download pipeline failed", failure)
+            emit(
+                MaglevDownloadState.Failed(
+                    code = "ENGINE_EXCEPTION",
+                    message = failure.message?.takeIf { it.isNotBlank() }
+                        ?: "Maglev stopped unexpectedly. Check your connection and device storage, then retry.",
+                ),
+            )
         }
     }.flowOn(Dispatchers.IO)
 
