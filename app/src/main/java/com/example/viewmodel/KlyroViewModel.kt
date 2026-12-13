@@ -6,6 +6,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.downloader.YoutubeDlEngine
+import com.example.data.AppearanceDataStore
+import com.example.data.AppearancePreferences
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import com.example.model.AspectRatioOption
 import com.example.model.ExportStage
 import com.example.model.ExportState
@@ -34,6 +38,19 @@ import java.util.UUID
  * retain their existing simulation behavior.
  */
 class KlyroViewModel(application: Application) : AndroidViewModel(application) {
+
+  private val appearanceDataStore = AppearanceDataStore(application)
+  val appearancePreferences = appearanceDataStore.preferences.stateIn(
+    viewModelScope, SharingStarted.Eagerly, AppearancePreferences(),
+  )
+
+  fun setAppearanceTheme(themeId: String) {
+    viewModelScope.launch { appearanceDataStore.setTheme(themeId) }
+  }
+
+  fun setAppearanceColorMode(colorModeId: String) {
+    viewModelScope.launch { appearanceDataStore.setColorMode(colorModeId) }
+  }
 
   private val _recentProjects = MutableStateFlow(SampleKlyroCatalog.recentProjects)
   val recentProjects: StateFlow<List<RecentProject>> = _recentProjects.asStateFlow()
