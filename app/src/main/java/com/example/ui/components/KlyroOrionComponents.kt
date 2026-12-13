@@ -123,8 +123,8 @@ fun KlyroOrganicIconBadge(
           drawRoundRect(spec.surface, cornerRadius = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx()))
         }
         KlyroSurfaceTreatment.LIQUID_GLASS -> {
-          drawCircle(Brush.linearGradient(listOf(Color(0xFF8CECF2), Color(0xFFC9B7FF), Color(0xFFFFC8B7))))
-          drawCircle(Color.White.copy(alpha = .16f), radius = size.minDimension * .43f)
+          drawCircle(brush = Brush.linearGradient(listOf(Color(0xFF8CECF2), Color(0xFFC9B7FF), Color(0xFFFFC8B7))))
+          drawCircle(Color.White.copy(alpha = .16f), radius = rect.minDimension * .43f)
           drawCircle(Color.White.copy(alpha = .62f), style = Stroke(1.2.dp.toPx()))
         }
         KlyroSurfaceTreatment.POP_BENTO -> {
@@ -181,7 +181,7 @@ fun KlyroBentoCard(
     }
     if (spec.style == KlyroVisualStyle.LIQUID_GLASS) {
       Canvas(Modifier.matchParentSize()) {
-        drawRoundRect(Brush.linearGradient(listOf(Color(0xFF8CECF2), Color(0xFFC9B7FF), Color(0xFFFFC8B7))), cornerRadius = androidx.compose.ui.geometry.CornerRadius(26.dp.toPx()), style = Stroke(1.5.dp.toPx()))
+        drawRoundRect(brush = Brush.linearGradient(listOf(Color(0xFF8CECF2), Color(0xFFC9B7FF), Color(0xFFFFC8B7))), cornerRadius = androidx.compose.ui.geometry.CornerRadius(26.dp.toPx()), style = Stroke(1.5.dp.toPx()))
       }
     }
     if (showCornerBlob && (spec.style == KlyroVisualStyle.ORION_EXPRESSIVE || spec.style == KlyroVisualStyle.FLAT_EDITORIAL)) {
@@ -239,16 +239,16 @@ fun KlyroQuickTogglePill(
 
 @Composable
 fun KlyroQuickToggleGrid(
-  items: List<KlyroQuickToggleItem>,
+  toggles: List<KlyroQuickToggleItem>,
   onToggle: (String, Boolean) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   LazyVerticalGrid(
-    columns = GridCells.Fixed(2), modifier = modifier.height(((items.size + 1) / 2 * 76).dp),
+    columns = GridCells.Fixed(2), modifier = modifier.height(((toggles.size + 1) / 2 * 76).dp),
     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
     userScrollEnabled = false,
   ) {
-    items(items, key = { it.id }) { item ->
+    items(toggles, key = { it.id }) { item ->
       KlyroQuickTogglePill(item.title, item.icon, item.checked, { onToggle(item.id, it) })
     }
   }

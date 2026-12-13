@@ -74,7 +74,14 @@ object ThemeDefinitions {
     val amoled = mode == KlyroColorMode.AMOLED
     val background = when {
       amoled -> Color(0xFF000000)
-      light -> r.background
+      light -> when (style) {
+        KlyroVisualStyle.ORION_EXPRESSIVE -> Color(0xFFF3F6F2)
+        KlyroVisualStyle.NEOBRUTALISM -> Color(0xFFF5F0E6)
+        KlyroVisualStyle.SOFT_NEUMORPHISM -> Color(0xFFE3E5EA)
+        KlyroVisualStyle.LIQUID_GLASS -> Color(0xFFEAF1F7)
+        KlyroVisualStyle.BOLD_POP_BENTO -> Color(0xFFF7F5F0)
+        KlyroVisualStyle.FLAT_EDITORIAL -> Color(0xFFEDF4E2)
+      }
       style == KlyroVisualStyle.ORION_EXPRESSIVE || style == KlyroVisualStyle.BOLD_POP_BENTO -> Color(0xFF000000)
       style == KlyroVisualStyle.NEOBRUTALISM -> Color(0xFF24211B)
       style == KlyroVisualStyle.SOFT_NEUMORPHISM -> Color(0xFF252630)
@@ -87,20 +94,21 @@ object ThemeDefinitions {
       amoled && style == KlyroVisualStyle.BOLD_POP_BENTO -> Color(0xFF151515)
       amoled && style == KlyroVisualStyle.LIQUID_GLASS -> Color(0xB8182638)
       amoled -> r.surface
-      style == KlyroVisualStyle.NEOBRUTALISM -> Color(0xFFFFFCF4)
+      style == KlyroVisualStyle.NEOBRUTALISM -> Color(0xFF29261F)
       style == KlyroVisualStyle.SOFT_NEUMORPHISM -> Color(0xFF30313C)
       style == KlyroVisualStyle.FLAT_EDITORIAL -> Color(0xFF252A21)
       else -> r.surface
     }
     val elevated = when {
       light -> r.elevated
-      style == KlyroVisualStyle.NEOBRUTALISM -> Color(0xFFFFD426)
+      style == KlyroVisualStyle.NEOBRUTALISM -> Color(0xFF393326)
       style == KlyroVisualStyle.SOFT_NEUMORPHISM -> Color(0xFF373844)
       style == KlyroVisualStyle.FLAT_EDITORIAL -> Color(0xFF30372A)
       else -> r.elevated
     }
     val primaryText = when {
       style == KlyroVisualStyle.NEOBRUTALISM && light -> Color(0xFF171717)
+      style == KlyroVisualStyle.NEOBRUTALISM -> Color(0xFFFFFCF4)
       style == KlyroVisualStyle.SOFT_NEUMORPHISM && light -> Color(0xFF30313A)
       style == KlyroVisualStyle.FLAT_EDITORIAL && light -> Color(0xFF141612)
       style == KlyroVisualStyle.BOLD_POP_BENTO && light -> Color(0xFFF7F7F7)
