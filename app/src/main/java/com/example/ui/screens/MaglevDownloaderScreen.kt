@@ -145,6 +145,7 @@ fun MaglevDownloaderScreen(
 
             Surface(
               onClick = { onUrlChange("https://youtu.be/klyro_demo_reel?t=18&end=54") },
+              enabled = state.status != TaskProgressStatus.RUNNING && !state.isResolvingFormats,
               shape = RoundedCornerShape(50),
               color = KlyroSurfaceElevated,
               border = BorderStroke(1.dp, KlyroOutline),
