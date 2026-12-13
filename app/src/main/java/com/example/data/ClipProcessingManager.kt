@@ -24,14 +24,22 @@ class ClipProcessingManager(
 
         val metadata = mediaRepository.extractVideoMetadata(sourceUri)
         val durationSeconds = metadata.durationMs / 1000f
-        require(endSeconds <= durationSeconds + 0.25f) {
-            "The selected end time is beyond the source video's duration."
+        require(durationSeconds > 0f) {
+            "KLYRO could not read the source video's duration."
+        }
+        require(startSeconds < durationSeconds && endSeconds <= durationSeconds + 0.25f) {
+            "The selected clip range is outside the source video's duration."
+        }
+        val safeStartMs = (startSeconds * 1000f).toLong().coerceAtLeast(0L)
+        val safeEndMs = (endSeconds * 1000f).toLong().coerceAtMost(metadata.durationMs)
+        require(safeEndMs > safeStartMs) {
+            "The selected clip is too short to export."
         }
 
         val result = mediaRepository.exportClip(
             sourceUri = sourceUri,
-            startMs = (startSeconds * 1000f).toLong(),
-            endMs = (endSeconds * 1000f).toLong().coerceAtMost(metadata.durationMs),
+            startMs = safeStartMs,
+            endMs = safeEndMs,
             videoWidth = metadata.width,
             videoHeight = metadata.height,
             format = AspectFormat.ORIGINAL,
