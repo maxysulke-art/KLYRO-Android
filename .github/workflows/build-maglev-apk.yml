@@ -72,6 +72,34 @@ jobs:
           fetch_abi 16627886729 x86_64
       - name: Compile Maglev and build KLYRO APK
         run: ./gradlew --no-daemon :maglev-engine:compileDebugKotlin :app:assembleDebug --stacktrace
+      - name: Verify packaged native libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "${apk}"
+          unpacked="$(mktemp -d)"
+          trap 'rm -rf "${unpacked}"' EXIT
+          unzip -q "${apk}" 'lib/*/*.so' -d "${unpacked}"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            test -s "${unpacked}/lib/${abi}/libmaglev_core.so"
+          done
+          while IFS= read -r -d '' so; do
+            if ! file "${so}" | grep -q 'ELF'; then
+              echo "Skipping non-ELF .so payload: ${so}"
+              continue
+            fi
+            alignments="$(readelf -lW "${so}" | awk '$1 == "LOAD" { print $NF }')"
+            test -n "${alignments}"
+            while IFS= read -r alignment; do
+              [[ "${alignment}" == 0x* ]]
+              value=$((16#${alignment#0x}))
+              if (( value < 16384 )); then
+                echo "16 KB ELF alignment failure: ${so} has ${alignment}"
+                exit 1
+              fi
+            done <<< "${alignments}"
+          done < <(find "${unpacked}/lib" -type f -name '*.so' -print0)
       - name: Upload KLYRO debug APK
         uses: actions/upload-artifact@v4
         with:

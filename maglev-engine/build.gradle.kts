@@ -1,17 +1,64 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.gradle.api.tasks.Sync
+import java.io.File
 
 plugins {
     alias(libs.plugins.android.library)
 }
 
-val maglevAndroidDir = rootProject.file("third_party/Maglev/modules/maglev-engine/android/src/main")
-val generatedMaglevJava = layout.buildDirectory.dir("generated/maglev/java")
+abstract class PrepareMaglevSources : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val maglevJavaDirectory: DirectoryProperty
 
-// Copy original Maglev Android sources, excluding only Expo adapter classes.
-val prepareMaglevSources = tasks.register<Sync>("prepareMaglevSources") {
-    from(maglevAndroidDir.resolve("java")) {
-        exclude(
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val adapterJavaDirectory: DirectoryProperty
+
+    @get:Input
+    abstract val excludedMaglevFiles: ListProperty<String>
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun copyOriginalSources() {
+        val output = outputDirectory.get().asFile
+        if (output.exists()) {
+            check(output.deleteRecursively()) {
+                "Could not clear generated Maglev source directory: $output"
+            }
+        }
+        check(maglevJavaDirectory.get().asFile.copyRecursively(output, overwrite = true)) {
+            "Could not copy the pinned Maglev Kotlin sources."
+        }
+        excludedMaglevFiles.get().forEach { relativePath ->
+            val excluded = File(output, relativePath)
+            if (excluded.exists()) {
+                check(excluded.delete()) { "Could not exclude Expo-only Maglev source: $relativePath" }
+            }
+        }
+        check(adapterJavaDirectory.get().asFile.copyRecursively(output, overwrite = true)) {
+            "Could not copy the KLYRO Maglev adapter sources."
+        }
+    }
+}
+
+val maglevAndroidDir = rootProject.file("third_party/Maglev/modules/maglev-engine/android")
+val prepareMaglevSources = tasks.register<PrepareMaglevSources>("prepareMaglevSources") {
+    maglevJavaDirectory.set(maglevAndroidDir.resolve("src/main/java"))
+    adapterJavaDirectory.set(layout.projectDirectory.dir("src/main/java"))
+    outputDirectory.set(layout.buildDirectory.dir("generated/maglev/kotlin"))
+    excludedMaglevFiles.set(
+        listOf(
             "com/maglev/engine/MaglevEngineModule.kt",
             "com/maglev/engine/FilterModulePart.kt",
             "com/maglev/engine/SelfUpdatingModulePart.kt",
@@ -20,41 +67,48 @@ val prepareMaglevSources = tasks.register<Sync>("prepareMaglevSources") {
             "com/maglev/engine/debug/PrDebugHooks.kt",
             "com/maglev/engine/watch/MaglevWatchModule.kt",
             "com/maglev/engine/share/MaglevQuickShareModule.kt",
-            "com/maglev/engine/browser/MaglevBrowserView.kt"
-        )
-    }
-    from("src/main/java")
-    into(generatedMaglevJava)
+            "com/maglev/engine/browser/MaglevBrowserView.kt",
+        ),
+    )
 }
 
 android {
     namespace = "com.maglev.engine"
     compileSdk = 37
+
     defaultConfig {
         minSdk = 24
         consumerProguardFiles("consumer-rules.pro")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
+
     buildFeatures { buildConfig = true }
     testOptions { unitTests.isReturnDefaultValues = true }
+
     sourceSets {
         getByName("main") {
-            manifest.srcFile(maglevAndroidDir.resolve("AndroidManifest.xml"))
-            java.srcDir(generatedMaglevJava.get().asFile)
-            assets.srcDirs(maglevAndroidDir.resolve("assets"), "src/main/assets")
-            res.srcDir(maglevAndroidDir.resolve("res"))
+            manifest.srcFile(maglevAndroidDir.resolve("src/main/AndroidManifest.xml"))
+            assets.srcDirs(maglevAndroidDir.resolve("src/main/assets"), "src/main/assets")
+            res.srcDir(maglevAndroidDir.resolve("src/main/res"))
             jniLibs.srcDir("src/main/jniLibs")
         }
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+
+androidComponents.onVariants { variant ->
+    variant.sources.kotlin?.addGeneratedSourceDirectory(prepareMaglevSources) {
+        it.outputDirectory
+    }
+}
+
 kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
-tasks.named("preBuild").configure { dependsOn(prepareMaglevSources) }
 
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
