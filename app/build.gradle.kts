@@ -62,8 +62,8 @@ android {
   }
   packaging {
     jniLibs {
-      // Maglev yt-dlp Android dependency requires extractNativeLibs=true.
-      useLegacyPackaging = true
+      // Keep native libraries uncompressed for 16 KB page-size compatibility.
+      useLegacyPackaging = false
     }
   }
   buildFeatures {

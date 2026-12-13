@@ -173,16 +173,18 @@ class KlyroViewModel : ViewModel() {
           VideoQuality.AUDIO_M4A -> "audio"
         }
         val started = MaglevEngineBridge.start(url, quality)
-        if (started.error != null) {
-          _maglevState.update { it.copy(status = TaskProgressStatus.FAILED, statusMessage = started.error) }
+        val startError = started.error
+        if (startError != null) {
+          _maglevState.update { it.copy(status = TaskProgressStatus.FAILED, statusMessage = startError) }
           return@launch
         }
         maglevActiveJobId = started.jobId
 
         while (true) {
           val snapshot = MaglevEngineBridge.poll(url, maglevActiveJobId)
-          val amount = if (snapshot.totalBytes != null) {
-            "${formatMaglevBytes(snapshot.downloadedBytes)} / ${formatMaglevBytes(snapshot.totalBytes)}"
+          val totalBytes = snapshot.totalBytes
+          val amount = if (totalBytes != null) {
+            "${formatMaglevBytes(snapshot.downloadedBytes)} / ${formatMaglevBytes(totalBytes)}"
           } else {
             formatMaglevBytes(snapshot.downloadedBytes)
           }

@@ -249,6 +249,7 @@ fun Mp4ImporterScreen(
                     TaskProgressStatus.RUNNING -> "Downloading MP4 Stream"
                     TaskProgressStatus.COMPLETED -> "Preview Stream Imported"
                     TaskProgressStatus.CANCELLED -> "Import Cancelled"
+                    TaskProgressStatus.FAILED -> "Import Failed"
                   },
                 style = MaterialTheme.typography.titleMedium,
                 color = KlyroTextPrimary,
