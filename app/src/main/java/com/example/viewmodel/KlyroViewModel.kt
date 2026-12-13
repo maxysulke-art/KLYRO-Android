@@ -1,6 +1,16 @@
 package com.example.viewmodel
 
 import android.app.Application
+import android.content.ContentUris
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
 import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -44,7 +54,7 @@ import java.util.UUID
  * YouTube extraction and downloads use youtubedl-android; the remaining prototype workflows
  * retain their existing simulation behavior.
  */
-class KlyroViewModel(application: Application) : AndroidViewModel(application) {
+object RecentDownloadsRefresh {\n  @Volatile var refresh: (() -> Unit)? = null\n  fun request() { refresh?.invoke() }\n}\n\nclass KlyroViewModel(application: Application) : AndroidViewModel(application) {
 
   private val appearanceDataStore = AppearanceDataStore(application)
   val appearancePreferences = appearanceDataStore.preferences.stateIn(
@@ -59,7 +69,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch { appearanceDataStore.setColorMode(colorModeId) }
   }
 
-  private val _recentProjects = MutableStateFlow(SampleKlyroCatalog.recentProjects)
+  private val _recentProjects = MutableStateFlow<List<RecentProject>>(emptyList())
   val recentProjects: StateFlow<List<RecentProject>> = _recentProjects.asStateFlow()
 
   private val _plannerState = MutableStateFlow(YouTubePlannerState())
@@ -85,6 +95,85 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   private var importedVideoResolution: String = ""
   private var playbackJob: Job? = null
   private var exportJob: Job? = null
+
+  private var recentDownloadsObserver: ContentObserver? = null
+
+  init {
+    RecentDownloadsRefresh.refresh = { refreshRecentDownloads() }
+    recentDownloadsObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+      override fun onChange(selfChange: Boolean) { refreshRecentDownloads() }
+    }
+    getApplication<Application>().contentResolver.registerContentObserver(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, recentDownloadsObserver!!)
+    refreshRecentDownloads()
+  }
+
+  fun refreshRecentDownloads() {
+    viewModelScope.launch(Dispatchers.IO) {
+      val context = getApplication<Application>()
+      val found = mutableListOf<RecentProject>()
+      try {
+        val resolver = context.contentResolver
+        val projection = mutableListOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME,
+          MediaStore.Video.Media.DURATION, MediaStore.Video.Media.SIZE, MediaStore.Video.Media.WIDTH,
+          MediaStore.Video.Media.HEIGHT, MediaStore.Video.Media.DATE_ADDED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) projection.add(MediaStore.Video.Media.RELATIVE_PATH)
+        else projection.add(MediaStore.Video.Media.DATA)
+        val modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        val selection = if (modern) "${MediaStore.Video.Media.RELATIVE_PATH} = ?" else "${MediaStore.Video.Media.DATA} LIKE ?"
+        val args = arrayOf(if (modern) "Movies/KLYRO/" else "%/Movies/KLYRO/%")
+        resolver.query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, projection.toTypedArray(), selection, args,
+          "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { cursor ->
+          val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+          val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
+          val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+          val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
+          val widthCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.WIDTH)
+          val heightCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.HEIGHT)
+          val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+          while (cursor.moveToNext()) {
+            val mediaUri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cursor.getLong(idCol))
+            val duration = (cursor.getLong(durationCol) / 1000L).toInt().coerceAtLeast(0)
+            val width = cursor.getInt(widthCol); val height = cursor.getInt(heightCol)
+            val ratio = when { width == 0 || height == 0 -> AspectRatioOption.ORIGINAL; width == height -> AspectRatioOption.SQUARE_1_1; width > height -> AspectRatioOption.LANDSCAPE_16_9; else -> AspectRatioOption.PORTRAIT_9_16 }
+            val bytes = cursor.getLong(sizeCol)
+            val date = SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(cursor.getLong(dateCol) * 1000L))
+            found.add(RecentProject(mediaUri.toString(), cursor.getString(nameCol) ?: "Video", "Movies/KLYRO", duration,
+              if (width > 0 && height > 0) "${width}×${height}" else "Video", ratio, date, 0,
+              if (bytes >= 0L) String.format(Locale.US, "%.1f MB", bytes / 1048576.0) else "Size unavailable"))
+          }
+        }
+      } catch (_: SecurityException) {
+        _recentProjects.value = emptyList()
+        return@launch
+      } catch (_: Exception) { }
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && found.isEmpty()) {
+        val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "KLYRO")
+        folder.listFiles()?.filter { it.isFile && it.extension.lowercase() in setOf("mp4", "mkv", "webm", "mov", "m4v", "3gp") }
+          ?.sortedByDescending { it.lastModified() }?.forEach { file ->
+            val retriever = MediaMetadataRetriever()
+            val metadata = try {
+              retriever.setDataSource(file.absolutePath)
+              val duration = ((retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000L).toInt()
+              val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+              val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+              Triple(duration, width, height)
+            } catch (_: Exception) { Triple(0, 0, 0) } finally { retriever.release() }
+            val ratio = when { metadata.second == 0 || metadata.third == 0 -> AspectRatioOption.ORIGINAL; metadata.second == metadata.third -> AspectRatioOption.SQUARE_1_1; metadata.second > metadata.third -> AspectRatioOption.LANDSCAPE_16_9; else -> AspectRatioOption.PORTRAIT_9_16 }
+            found.add(RecentProject(Uri.fromFile(file).toString(), file.name, "Movies/KLYRO", metadata.first,
+              if (metadata.second > 0 && metadata.third > 0) "${metadata.second}×${metadata.third}" else "Video",
+              ratio, SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(file.lastModified())), 0,
+              String.format(Locale.US, "%.1f MB", file.length() / 1048576.0)))
+          }
+      }
+      _recentProjects.value = found.distinctBy { it.id }
+    }
+  }
+
+  override fun onCleared() {
+    recentDownloadsObserver?.let { getApplication<Application>().contentResolver.unregisterContentObserver(it) }
+    RecentDownloadsRefresh.refresh = null
+    super.onCleared()
+  }
   @OptIn(UnstableApi::class)
   private val videoEditorEngine by lazy { Media3VideoEditorEngine(getApplication<Application>()) }
 
@@ -562,18 +651,21 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
 
   fun openProjectInEditor(project: RecentProject) {
     playbackJob?.cancel()
+    val duration = project.durationSeconds.coerceAtLeast(1)
     _editorState.update {
       LocalEditorState(
-        clipTitle = "${project.title.replace(" ", "_")}.mp4",
-        sourceDescription = "${project.sourceLabel} • ${project.resolution} • ${project.fileSizeLabel}",
+        clipTitle = project.title,
+        sourceDescription = "Movies/KLYRO • ${project.resolution} • ${project.fileSizeLabel}",
+        pickedVideoUri = project.id,
         previewRes = project.thumbnailRes,
-        totalDurationSeconds = (project.durationSeconds + 24).coerceAtLeast(30),
-        trimStartSeconds = 4f,
-        trimEndSeconds = (project.durationSeconds + 4).toFloat(),
-        playheadSeconds = 4f,
+        totalDurationSeconds = duration,
+        trimStartSeconds = 0f,
+        trimEndSeconds = duration.toFloat(),
+        playheadSeconds = 0f,
         aspectRatio = project.aspectRatio,
       )
     }
+    loadEditorMetadata(project.id)
   }
 
   fun onDeviceVideoPicked(uriString: String, displayName: String?) {
