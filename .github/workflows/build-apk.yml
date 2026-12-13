@@ -111,7 +111,26 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest :maglev-downloader:testDebugUnitTest
 
       - name: Run Android lint checks
+        id: lint
+        continue-on-error: true
         run: ./gradlew :app:lintDebug :maglev-downloader:lintDebug
+
+      - name: Upload complete Android lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: klyro-android-lint-reports
+          path: |
+            app/build/reports/lint-results-debug.*
+            maglev-downloader/build/reports/lint-results-debug.*
+            app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+            maglev-downloader/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop if Android lint failed
+        if: steps.lint.outcome == 'failure'
+        run: exit 1
 
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug
