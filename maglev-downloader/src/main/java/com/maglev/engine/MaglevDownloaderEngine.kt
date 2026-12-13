@@ -146,6 +146,8 @@ object MaglevDownloaderEngine {
                 )
             } catch (e: MaglevVideoException) {
                 Result.failure(e)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (t: Throwable) {
                 Result.failure(MaglevVideoException("FAILED", t.message ?: "Failed to read video metadata."))
             }
