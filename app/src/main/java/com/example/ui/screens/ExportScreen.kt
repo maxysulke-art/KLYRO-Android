@@ -50,9 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.model.ExportStage
 import com.example.model.ExportState
-import com.example.ui.components.@@PRIMARY@@
 import com.example.ui.components.KlyroButton
-import com.example.ui.components.@@SECONDARY@@
 import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroTopBar
 import com.example.ui.components.PrototypeNoticeBanner
@@ -119,7 +117,7 @@ fun ExportScreen(
                     ExportStage.CANCELLED -> MaterialTheme.colorScheme.error
                     else -> MaterialTheme.colorScheme.primary
                   },
-                trackColor = MaterialTheme.colorScheme.surfaceHighest,
+                trackColor = LocalKlyroThemeSpec.current.elevatedSurface,
                 strokeWidth = 6.dp,
                 strokeCap = StrokeCap.Round,
                 modifier = Modifier.fillMaxSize(),
@@ -159,7 +157,7 @@ fun ExportScreen(
               text = state.fileName,
               fontFamily = KlyroMonoFontFamily,
               style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.primarySoft,
+              color = LocalKlyroThemeSpec.current.accentVariant,
             )
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -219,7 +217,7 @@ fun ExportScreen(
               Icon(
                 imageVector = Icons.Rounded.Folder,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primarySoft,
+                tint = LocalKlyroThemeSpec.current.accentVariant,
                 modifier = Modifier.size(20.dp),
               )
             }

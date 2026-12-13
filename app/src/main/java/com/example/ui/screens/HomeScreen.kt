@@ -106,14 +106,14 @@ fun HomeScreen(
           Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
               com.example.ui.components.KlyroSectionHeader(title = "Studio Tools")
-              Text("4 WORKFLOWS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primarySoft)
+              Text("4 WORKFLOWS", style = MaterialTheme.typography.labelSmall, color = LocalKlyroThemeSpec.current.accentVariant)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
               ToolLaunchCard("YouTube Planner", "Plan & link timestamps", "PLAN", Icons.Rounded.Schedule, MaterialTheme.colorScheme.primary, onNavigateToYouTubePlanner, Modifier.weight(1f).testTag("tool_youtube_planner"))
-              ToolLaunchCard("YouTube Downloader", "Download videos & clips", "FETCH", Icons.Rounded.Bolt, MaterialTheme.colorScheme.primarySoft, onNavigateToDownloader, Modifier.weight(1f).testTag("tool_youtube_downloader"))
+              ToolLaunchCard("YouTube Downloader", "Download videos & clips", "FETCH", Icons.Rounded.Bolt, LocalKlyroThemeSpec.current.accentVariant, onNavigateToDownloader, Modifier.weight(1f).testTag("tool_youtube_downloader"))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-              ToolLaunchCard("MP4 Importer", "Direct stream ingest", "URL", Icons.Rounded.Link, MaterialTheme.colorScheme.primarySoft, onNavigateToMp4Importer, Modifier.weight(1f).testTag("tool_mp4_importer"))
+              ToolLaunchCard("MP4 Importer", "Direct stream ingest", "URL", Icons.Rounded.Link, LocalKlyroThemeSpec.current.accentVariant, onNavigateToMp4Importer, Modifier.weight(1f).testTag("tool_mp4_importer"))
               ToolLaunchCard("Local Video Editor", "Trim, crop & ratio", "CUT", Icons.Rounded.ContentCut, MaterialTheme.colorScheme.primary, onNavigateToEditor, Modifier.weight(1f).testTag("tool_local_editor"), )
             }
           }
@@ -121,7 +121,7 @@ fun HomeScreen(
         item {
           Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Recent Downloads", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceElevated, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+            Surface(shape = RoundedCornerShape(50), color = LocalKlyroThemeSpec.current.elevatedSurface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
               Text("${recentProjects.size} VIDEOS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
             }
           }
@@ -130,7 +130,7 @@ fun HomeScreen(
           item {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
               Column(Modifier.fillMaxWidth().padding(vertical = 28.dp, horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.Download, contentDescription = null, tint = MaterialTheme.colorScheme.primarySoft, modifier = Modifier.size(30.dp))
+                Icon(Icons.Rounded.Download, contentDescription = null, tint = LocalKlyroThemeSpec.current.accentVariant, modifier = Modifier.size(30.dp))
                 Text("No downloads yet", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Text("Videos saved to Movies/KLYRO will appear here.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
@@ -199,14 +199,14 @@ private fun StudioHeroCard(onQuickLaunchEditor: () -> Unit) {
               Icon(
                 imageVector = Icons.Rounded.MovieCreation,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primarySoft,
+                tint = LocalKlyroThemeSpec.current.accentVariant,
                 modifier = Modifier.size(14.dp),
               )
               Spacer(modifier = Modifier.width(6.dp))
               Text(
                 text = "CREATOR PIPELINE",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primarySoft,
+                color = LocalKlyroThemeSpec.current.accentVariant,
               )
             }
           }
@@ -301,7 +301,7 @@ private fun ToolLaunchCard(
                 if (highlighted) {
                   listOf(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f), MaterialTheme.colorScheme.surface)
                 } else {
-                  listOf(MaterialTheme.colorScheme.surfaceElevated.copy(alpha = 0.45f), MaterialTheme.colorScheme.surface)
+                  listOf(LocalKlyroThemeSpec.current.elevatedSurface.copy(alpha = 0.45f), MaterialTheme.colorScheme.surface)
                 }
             )
           )
@@ -320,7 +320,7 @@ private fun ToolLaunchCard(
               .clip(RoundedCornerShape(12.dp))
               .background(
                 Brush.linearGradient(
-                  listOf(accentColor.copy(alpha = 0.22f), MaterialTheme.colorScheme.primaryDeep.copy(alpha = 0.12f))
+                  listOf(accentColor.copy(alpha = 0.22f), LocalKlyroThemeSpec.current.accentVariant.copy(alpha = 0.12f))
                 )
               )
               .border(1.dp, accentColor.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),

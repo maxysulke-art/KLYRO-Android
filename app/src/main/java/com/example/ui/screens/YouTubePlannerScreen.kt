@@ -65,9 +65,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.SampleKlyroCatalog
 import com.example.model.YouTubePlannerState
-import com.example.ui.components.@@PRIMARY@@
 import com.example.ui.components.KlyroButton
-import com.example.ui.components.@@SECONDARY@@
 import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroTextField
 import com.example.ui.components.KlyroTopBar
@@ -167,7 +165,7 @@ fun YouTubePlannerScreen(
                 Text(
                   text = if (state.isPreviewPlaying) "SIMULATING CLIP" else "PREVIEW FRAME",
                   style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.primarySoft,
+                  color = LocalKlyroThemeSpec.current.accentVariant,
                   modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
               }
@@ -408,7 +406,7 @@ fun YouTubePlannerScreen(
               Text(
                 text = "Planned Clip Link Ready",
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primarySoft,
+                color = LocalKlyroThemeSpec.current.accentVariant,
               )
               Text(
                 text = validDuration?.let { "${it}s SEGMENT" } ?: "CLIP",
@@ -473,7 +471,7 @@ private fun SamplePresetChip(label: String, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
     shape = RoundedCornerShape(50),
-    color = MaterialTheme.colorScheme.surfaceElevated,
+    color = LocalKlyroThemeSpec.current.elevatedSurface,
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
   ) {
     Text(

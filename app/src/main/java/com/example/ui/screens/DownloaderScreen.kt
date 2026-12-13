@@ -54,9 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.example.model.DownloaderState
 import com.example.model.TaskProgressStatus
 import com.example.model.DownloadFormat
-import com.example.ui.components.@@PRIMARY@@
 import com.example.ui.components.KlyroButton
-import com.example.ui.components.@@SECONDARY@@
 import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroTextField
 import com.example.ui.components.KlyroTopBar
@@ -121,7 +119,7 @@ fun DownloaderScreen(
                 Icon(
                   imageVector = Icons.Rounded.Bolt,
                   contentDescription = null,
-                  tint = MaterialTheme.colorScheme.primarySoft,
+                  tint = LocalKlyroThemeSpec.current.accentVariant,
                   modifier = Modifier.size(18.dp),
                 )
               }
@@ -136,13 +134,13 @@ fun DownloaderScreen(
             Surface(
               onClick = { onUrlChange("https://www.youtube.com/watch?v=aqz-KE-bpKQ") },
               shape = RoundedCornerShape(50),
-              color = MaterialTheme.colorScheme.surfaceElevated,
+              color = LocalKlyroThemeSpec.current.elevatedSurface,
               border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             ) {
               Text(
                 text = "Sample URL",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primarySoft,
+                color = LocalKlyroThemeSpec.current.accentVariant,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
               )
             }
@@ -207,7 +205,7 @@ fun DownloaderScreen(
               Icon(
                 imageVector = Icons.Rounded.HighQuality,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primarySoft,
+                tint = LocalKlyroThemeSpec.current.accentVariant,
                 modifier = Modifier.size(20.dp),
               )
               Spacer(modifier = Modifier.width(8.dp))
@@ -220,7 +218,7 @@ fun DownloaderScreen(
             Text(
               text = state.selectedFormat?.bitrateLabel ?: "—",
               style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.primarySoft,
+              color = LocalKlyroThemeSpec.current.accentVariant,
             )
           }
 
@@ -284,14 +282,14 @@ fun DownloaderScreen(
                   }
                   Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceElevated,
+                    color = LocalKlyroThemeSpec.current.elevatedSurface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                   ) {
                     Text(
                       text = quality.estimatedSize,
                       fontFamily = KlyroMonoFontFamily,
                       style = MaterialTheme.typography.labelMedium,
-                      color = if (selected) MaterialTheme.colorScheme.primarySoft else MaterialTheme.colorScheme.onSurfaceVariant,
+                      color = if (selected) LocalKlyroThemeSpec.current.accentVariant else MaterialTheme.colorScheme.onSurfaceVariant,
                       modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                   }
@@ -375,7 +373,7 @@ fun DownloaderScreen(
                 fontFamily = KlyroMonoFontFamily,
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primarySoft,
+                color = LocalKlyroThemeSpec.current.accentVariant,
               )
             }
 
@@ -389,7 +387,7 @@ fun DownloaderScreen(
                   TaskProgressStatus.CANCELLED, TaskProgressStatus.FAILED -> MaterialTheme.colorScheme.error
                   else -> MaterialTheme.colorScheme.primary
                 },
-              trackColor = MaterialTheme.colorScheme.surfaceHighest,
+              trackColor = LocalKlyroThemeSpec.current.elevatedSurface,
               strokeCap = StrokeCap.Round,
               modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
             )

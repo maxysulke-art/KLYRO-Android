@@ -37,9 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.model.Mp4ImporterState
 import com.example.model.TaskProgressStatus
-import com.example.ui.components.@@PRIMARY@@
 import com.example.ui.components.KlyroButton
-import com.example.ui.components.@@SECONDARY@@
 import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroTopBar
 import kotlinx.coroutines.Dispatchers
@@ -95,8 +93,8 @@ fun Mp4ImporterScreen(
             Spacer(Modifier.height(8.dp))
             Text("The original file is not copied or re-encoded during import.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
-            @@SECONDARY@@(text = "Cancel", icon = Icons.Rounded.VideoLibrary, onClick = onCancelImport,
-              modifier = Modifier.fillMaxWidth().testTag("mp4_cancel_button"))
+            KlyroButton(text = "Cancel", icon = Icons.Rounded.VideoLibrary, onClick = onCancelImport,
+              modifier = Modifier.fillMaxWidth().testTag("mp4_cancel_button"), outlined = true)
           }
         }
         if (state.status == TaskProgressStatus.FAILED || state.status == TaskProgressStatus.CANCELLED) {
@@ -114,8 +112,8 @@ fun Mp4ImporterScreen(
             Text(state.statusMessage, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("File size: ${state.downloadedMb}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(14.dp))
-            @@SECONDARY@@(text = "Open in Local Video Editor", icon = Icons.Rounded.VideoLibrary,
-              onClick = onOpenInEditor, modifier = Modifier.fillMaxWidth().testTag("mp4_open_editor_button"))
+            KlyroButton(text = "Open in Local Video Editor", icon = Icons.Rounded.VideoLibrary,
+              onClick = onOpenInEditor, modifier = Modifier.fillMaxWidth().testTag("mp4_open_editor_button"), outlined = true)
           }
         }
       }
