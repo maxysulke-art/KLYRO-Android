@@ -78,7 +78,7 @@ internal object MaglevDownloadStateMapper {
                     ?: (item["notice"] as? String)?.takeIf { it.isNotBlank() }
                     ?: "Maglev reported a download error: ${stateDetail ?: "unknown error"}."
                 val code = (error?.get("code") as? String)?.takeIf { it.isNotBlank() }
-                    ?: stateDetail?.replace(Regex("([a-z])([A-Z])"), "$1_$2")?.uppercase()
+                    ?: stateDetail?.replace(Regex("([a-z])([A-Z])"), "\\$1_\\$2")?.uppercase()
                     ?: "DOWNLOAD_ERROR"
                 MaglevDownloadState.Failed(code, message)
             }
