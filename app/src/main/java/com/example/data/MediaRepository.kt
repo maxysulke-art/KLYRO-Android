@@ -353,7 +353,14 @@ class MediaRepository(private val context: Context) {
                 outFile.delete()
             }
 
-            transformer.start(editedMediaItem, outFile.absolutePath)
+            try {
+                transformer.start(editedMediaItem, outFile.absolutePath)
+            } catch (failure: Throwable) {
+                finished = true
+                outFile.delete()
+                continuation.resumeWithException(failure)
+                return@suspendCancellableCoroutine
+            }
 
             val progressHolder = ProgressHolder()
             val handler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -375,8 +382,8 @@ class MediaRepository(private val context: Context) {
     }
 
     suspend fun saveClipToGallery(sourceFile: File, fileName: String): String = withContext(Dispatchers.IO) {
-        if (!sourceFile.exists()) {
-            throw IOException("Exported clip file is no longer available.")
+        if (!sourceFile.isFile || sourceFile.length() <= 0L) {
+            throw IOException("Exported video file is missing or empty.")
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
