@@ -130,12 +130,11 @@ jobs:
                           mode = item.external_attr >> 16
                           if stat.S_ISLNK(mode):
                               continue
-                          if abi in ("arm64-v8a", "x86_64"):
-                              for align in load_alignments(ffmpeg.read(item), f"{abi}:{item.filename}"):
-                                  if align < 16384:
-                                      raise SystemExit(
-                                          f"16 KB ELF alignment failed: {abi}:{item.filename} has {align}-byte PT_LOAD alignment"
-                                      )
+                          for align in load_alignments(ffmpeg.read(item), f"{abi}:{item.filename}"):
+                              if align < 16384:
+                                  raise SystemExit(
+                                      f"16 KB ELF alignment failed: {abi}:{item.filename} has {align}-byte PT_LOAD alignment"
+                                  )
 
                   python_path = f"lib/{abi}/libpython.zip.so"
                   with zipfile.ZipFile(io.BytesIO(apk.read(python_path))) as python_runtime:
@@ -146,12 +145,11 @@ jobs:
                           data = python_runtime.read(item)
                           if not data.startswith(b"\x7fELF"):
                               continue
-                          if abi in ("arm64-v8a", "x86_64"):
-                              for align in load_alignments(data, f"{abi}:{item.filename}"):
-                                  if align < 16384:
-                                      raise SystemExit(
-                                          f"16 KB Python ELF alignment failed: {abi}:{item.filename} has {align}-byte PT_LOAD alignment"
-                                      )
+                          for align in load_alignments(data, f"{abi}:{item.filename}"):
+                              if align < 16384:
+                                  raise SystemExit(
+                                      f"16 KB Python ELF alignment failed: {abi}:{item.filename} has {align}-byte PT_LOAD alignment"
+                                  )
 
               for abi in ("arm64-v8a", "x86_64"):
                   prefix = f"lib/{abi}/"

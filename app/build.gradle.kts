@@ -93,6 +93,8 @@ android {
     jniLibs {
       // youtubedl-android extracts bundled Python and FFmpeg runtimes from nativeLibraryDir.
       useLegacyPackaging = true
+      // These .zip.so files are ZIP containers, not ELF shared objects; do not run llvm-strip on them.
+      keepDebugSymbols += "**/*.zip.so"
       pickFirsts += "**/libffmpeg.zip.so"
     }
   }

@@ -76,7 +76,7 @@ import com.example.ui.theme.KlyroVoid
 fun HomeScreen(
   recentProjects: List<RecentProject>,
   onNavigateToYouTubePlanner: () -> Unit,
-  onNavigateToMaglev: () -> Unit,
+  onNavigateToDownloader: () -> Unit,
   onNavigateToMp4Importer: () -> Unit,
   onNavigateToEditor: () -> Unit,
   onOpenRecentProject: (RecentProject) -> Unit,
@@ -138,13 +138,13 @@ fun HomeScreen(
                 modifier = Modifier.weight(1f).testTag("tool_youtube_planner"),
               )
               ToolLaunchCard(
-                title = "Maglev Downloader",
-                subtitle = "Quality & queue UI",
+                title = "YouTube Downloader",
+                subtitle = "Download videos & clips",
                 tag = "FETCH",
                 icon = Icons.Rounded.Bolt,
                 accentColor = KlyroPurpleSoft,
-                onClick = onNavigateToMaglev,
-                modifier = Modifier.weight(1f).testTag("tool_maglev_downloader"),
+                onClick = onNavigateToDownloader,
+                modifier = Modifier.weight(1f).testTag("tool_youtube_downloader"),
               )
             }
 

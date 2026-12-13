@@ -96,7 +96,7 @@ fun YouTubePlannerScreen(
   onApplyPreset: (url: String, start: String, end: String, title: String) -> Unit,
   onGenerateClipLink: () -> Unit,
   onTogglePlayback: () -> Unit,
-  onSendToMaglev: () -> Unit,
+  onSendToDownloader: () -> Unit,
 ) {
   val clipboardManager = LocalClipboardManager.current
   var copiedLink by remember(state.generatedClipLink) { mutableStateOf(false) }
@@ -460,10 +460,10 @@ fun YouTubePlannerScreen(
                 modifier = Modifier.weight(1f).testTag("copy_clip_link_button"),
               )
               KlyroSecondaryButton(
-                text = "To Maglev",
+                text = "To Downloader",
                 icon = Icons.Rounded.Bolt,
-                onClick = onSendToMaglev,
-                modifier = Modifier.weight(1f).testTag("send_to_maglev_button"),
+                onClick = onSendToDownloader,
+                modifier = Modifier.weight(1f).testTag("send_to_downloader_button"),
               )
             }
           }
