@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.LocalKlyroThemeSpec
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
