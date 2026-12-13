@@ -167,9 +167,13 @@ fun MaglevDownloaderScreen(
             placeholder = "https://youtu.be/...",
             leadingIcon = Icons.Rounded.Link,
             isMonospace = true,
+            enabled = state.status != TaskProgressStatus.RUNNING && !state.isResolvingFormats,
             trailingContent = {
               if (state.urlInput.isNotEmpty()) {
-                IconButton(onClick = { onUrlChange("") }) {
+                IconButton(
+                  enabled = state.status != TaskProgressStatus.RUNNING && !state.isResolvingFormats,
+                  onClick = { onUrlChange("") },
+                ) {
                   Icon(
                     imageVector = Icons.Rounded.Clear,
                     contentDescription = "Clear URL",
