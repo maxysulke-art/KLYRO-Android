@@ -80,6 +80,7 @@ fun HomeScreen(
   onNavigateToMp4Importer: () -> Unit,
   onNavigateToEditor: () -> Unit,
   onOpenRecentProject: (RecentProject) -> Unit,
+  onOpenAppearance: () -> Unit,
 ) {
   Scaffold(
     containerColor = KlyroVoid,
@@ -88,7 +89,8 @@ fun HomeScreen(
       KlyroTopBar(
         title = "KLYRO",
         subtitle = "MOBILE VIDEO STUDIO",
-        trailingBadgeText = "PROTOTYPE",
+        trailingBadgeText = "KLYRO",
+        onSettings = onOpenAppearance,
       )
     },
   ) { innerPadding ->
