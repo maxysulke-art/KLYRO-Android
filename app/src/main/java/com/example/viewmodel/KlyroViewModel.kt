@@ -79,33 +79,34 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
 
   private fun loadLocalVideo(uri: Uri, overrideName: String? = null) {
     viewModelScope.launch {
-      runCatching { mediaRepository.extractVideoMetadata(uri) }
-        .onSuccess { metadata ->
-          val durationSeconds = (metadata.durationMs / 1000f).coerceAtLeast(1f)
-          val requestedStart = pendingClipStartSeconds
-          val requestedEnd = pendingClipEndSeconds
-          pendingClipStartSeconds = null
-          pendingClipEndSeconds = null
-          val safeStart = (requestedStart ?: 0f).coerceIn(0f, (durationSeconds - 0.5f).coerceAtLeast(0f))
-          val safeEnd = (requestedEnd ?: durationSeconds).coerceIn(safeStart + 0.5f, durationSeconds)
-          _editorState.update { state ->
-            state.copy(
-              clipTitle = overrideName ?: metadata.displayName,
-              sourceDescription = "Local video • " + metadata.width + "×" + metadata.height,
-              pickedVideoUri = uri.toString(),
-              totalDurationSeconds = durationSeconds.toInt().coerceAtLeast(1),
-              trimStartSeconds = safeStart,
-              trimEndSeconds = safeEnd,
-              playheadSeconds = 0f,
-              isPlaying = false
-            )
-          }
+      try {
+        val metadata = mediaRepository.extractVideoMetadata(uri)
+        val durationSeconds = (metadata.durationMs / 1000f).coerceAtLeast(1f)
+        val requestedStart = pendingClipStartSeconds
+        val requestedEnd = pendingClipEndSeconds
+        pendingClipStartSeconds = null
+        pendingClipEndSeconds = null
+        val safeStart = (requestedStart ?: 0f).coerceIn(0f, (durationSeconds - 0.5f).coerceAtLeast(0f))
+        val safeEnd = (requestedEnd ?: durationSeconds).coerceIn(safeStart + 0.5f, durationSeconds)
+        _editorState.update { state ->
+          state.copy(
+            clipTitle = overrideName ?: metadata.displayName,
+            sourceDescription = "Local video • " + metadata.width + "×" + metadata.height,
+            pickedVideoUri = uri.toString(),
+            totalDurationSeconds = durationSeconds.toInt().coerceAtLeast(1),
+            trimStartSeconds = safeStart,
+            trimEndSeconds = safeEnd,
+            playheadSeconds = 0f,
+            isPlaying = false
+          )
         }
-        .onFailure { error ->
-          _editorState.update {
-            it.copy(sourceDescription = "Could not open video: " + (error.message ?: "Unsupported file"))
-          }
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (error: Exception) {
+        _editorState.update {
+          it.copy(sourceDescription = "Could not open video: " + (error.message ?: "Unsupported file"))
         }
+      }
     }
   }
 
@@ -482,6 +483,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
       try {
         val result = mediaRepository.saveClipToGallery(sourceFile, sourceFile.name)
         _maglevState.update { it.copy(isSavingToDevice = false, savedToDevice = true, statusMessage = result) }
+      } catch (cancelled: CancellationException) {
+        throw cancelled
       } catch (error: Exception) {
         _maglevState.update { it.copy(isSavingToDevice = false, statusMessage = "Could not save video: ${error.message ?: "Unknown error"}") }
       }
@@ -724,6 +727,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
           fileName = outputName, targetPath = "Movies/KLYRO/" + outputName,
           resolutionSummary = "${minOf(result.width, result.height)}p • ${result.width}×${result.height}",
           exportedFilePath = result.file.absolutePath) }
+      } catch (cancelled: CancellationException) {
+        throw cancelled
       } catch (error: Exception) {
         _exportState.update { it.copy(stage = ExportStage.CANCELLED, progress = 0f,
           savedToMoviesFolder = false) }
@@ -739,16 +744,17 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   fun markSavedToMoviesKlyro() {
     val result = latestExport ?: return
     viewModelScope.launch {
-      runCatching { mediaRepository.saveClipToGallery(result.file, _exportState.value.fileName) }
-        .onSuccess {
-          _exportState.update { state ->
-            state.copy(savedToMoviesFolder = true,
-              targetPath = "Movies/KLYRO/" + state.fileName)
-          }
+      try {
+        mediaRepository.saveClipToGallery(result.file, _exportState.value.fileName)
+        _exportState.update { state ->
+          state.copy(savedToMoviesFolder = true,
+            targetPath = "Movies/KLYRO/" + state.fileName)
         }
-        .onFailure {
-          _exportState.update { it.copy(savedToMoviesFolder = false) }
-        }
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (_: Exception) {
+        _exportState.update { it.copy(savedToMoviesFolder = false) }
+      }
     }
   }
 
