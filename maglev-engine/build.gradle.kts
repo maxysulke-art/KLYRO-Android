@@ -40,7 +40,7 @@ android {
     sourceSets {
         getByName("main") {
             manifest.srcFile(maglevAndroidDir.resolve("AndroidManifest.xml"))
-            java.srcDir(generatedMaglevJava)
+            java.srcDir(generatedMaglevJava.get().asFile)
             assets.srcDirs(maglevAndroidDir.resolve("assets"), "src/main/assets")
             res.srcDir(maglevAndroidDir.resolve("res"))
             jniLibs.srcDir("src/main/jniLibs")
