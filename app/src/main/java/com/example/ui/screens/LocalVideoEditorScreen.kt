@@ -105,6 +105,7 @@ import com.example.ui.theme.KlyroTextPrimary
 import com.example.ui.theme.KlyroTextSecondary
 import com.example.ui.theme.KlyroVoid
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
 fun LocalVideoEditorScreen(
   state: LocalEditorState,
