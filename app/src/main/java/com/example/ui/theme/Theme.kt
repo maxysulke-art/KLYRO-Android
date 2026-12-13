@@ -12,16 +12,16 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun KlyroTheme(
-  style: KlyroVisualStyle = KlyroVisualStyle.MINIMALISM,
+  style: KlyroVisualStyle = KlyroVisualStyle.ORION_EXPRESSIVE,
   mode: KlyroColorMode = KlyroColorMode.DARK,
   content: @Composable () -> Unit,
 ) {
   val spec = ThemeDefinitions.resolve(style, mode)
   val scheme = if (mode == KlyroColorMode.LIGHT) {
     lightColorScheme(
-      primary = spec.accent, onPrimary = Color.White,
-      primaryContainer = spec.accentVariant, onPrimaryContainer = Color(0xFF171321),
-      secondary = spec.accent, onSecondary = Color.White,
+      primary = spec.accent, onPrimary = if (style == KlyroVisualStyle.BOLD_POP_BENTO) Color.Black else Color.White,
+      primaryContainer = spec.accentVariant, onPrimaryContainer = spec.textPrimary,
+      secondary = spec.accentVariant, onSecondary = spec.textPrimary,
       secondaryContainer = spec.elevatedSurface, onSecondaryContainer = spec.textPrimary,
       background = spec.background, onBackground = spec.textPrimary,
       surface = spec.surface, onSurface = spec.textPrimary,
@@ -31,7 +31,7 @@ fun KlyroTheme(
     )
   } else {
     darkColorScheme(
-      primary = spec.accent, onPrimary = Color(0xFF101017),
+      primary = spec.accent, onPrimary = if (style == KlyroVisualStyle.BOLD_POP_BENTO) Color.Black else Color(0xFF101017),
       primaryContainer = spec.elevatedSurface, onPrimaryContainer = spec.accentVariant,
       secondary = spec.accentVariant, onSecondary = spec.background,
       secondaryContainer = spec.surface, onSecondaryContainer = spec.textPrimary,
