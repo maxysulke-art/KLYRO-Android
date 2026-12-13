@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -57,12 +58,11 @@ import java.io.File
 
 enum class SettingsPage(val title: String, val subtitle: String, val route: String) {
   ACCOUNT("Account & Sync", "LOCAL PROFILE", "settings/account"),
-  APPEARANCE("Appearance / Customize", "VISUAL STYLE", "appearance"),
   DOWNLOAD("Download Settings", "DOWNLOAD PREFERENCES", "settings/download"),
   PLAYER("Player Settings", "PLAYBACK", "settings/player"),
-  EDITOR("Editor Settings", "EXPORT DEFAULTS", "settings/editor"),
+  EDITOR("Editor Defaults", "EXPORT DEFAULTS", "settings/editor"),
   GENERAL("General Settings", "APP BEHAVIOUR", "settings/general"),
-  STORAGE("Storage", "DEVICE STORAGE", "settings/storage"),
+  STORAGE("Storage & Library", "DEVICE STORAGE", "settings/storage"),
   ABOUT("About KLYRO", "VERSION & CREDITS", "settings/about")
 }
 
@@ -71,7 +71,6 @@ private val entries = listOf(
   SettingEntry(SettingsPage.DOWNLOAD, "Quality, folder and yt-dlp updates", Icons.Rounded.Download),
   SettingEntry(SettingsPage.EDITOR, "Canvas and export defaults", Icons.Rounded.Movie),
   SettingEntry(SettingsPage.STORAGE, "Manage saved videos and cache", Icons.Rounded.Storage),
-  SettingEntry(SettingsPage.PLAYER, "Playback defaults", Icons.Rounded.PlayCircle),
   SettingEntry(SettingsPage.ABOUT, "Version and engine credits", Icons.Rounded.Info),
 )
 
@@ -87,6 +86,21 @@ fun SettingsHubScreen(
   Scaffold(containerColor = MaterialTheme.colorScheme.background,
     topBar = { KlyroTopBar("Settings", "KLYRO PREFERENCES") }) { pad ->
     LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 116.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+      item {
+        KlyroBentoCard(containerColor = Color(0xFF171C22), showCornerBlob = false) {
+          Text(
+            "Settings",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+          )
+          Text(
+            "KLYRO Studio • Native Engines Active",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color(0xFFD7E2DA),
+          )
+        }
+      }
       item {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Text("Quick controls", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -109,7 +123,7 @@ fun SettingsHubScreen(
         )
       }
       item {
-        Text("APPEARANCE", style = MaterialTheme.typography.labelSmall, color = LocalKlyroThemeSpec.current.accentVariant)
+        Text("THEME MODE", style = MaterialTheme.typography.labelSmall, color = LocalKlyroThemeSpec.current.accentVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
           listOf(KlyroColorMode.AMOLED, KlyroColorMode.DARK, KlyroColorMode.LIGHT).forEach { mode ->
             FilterChip(selected = colorMode == mode, onClick = { onColorModeChange(mode) }, label = { Text(mode.title) })
@@ -176,7 +190,6 @@ fun SettingsDetailScreen(page: SettingsPage, prefs: SettingsPreferences, setStri
             Text("KLYRO currently has no sign-in or cloud-sync service. Your preferences and media remain on this device.",
               color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
-          SettingsPage.APPEARANCE -> Text("Orion Expressive is the KLYRO interface. Change its colour mode in Settings.")
           SettingsPage.DOWNLOAD -> {
             Text("Default video quality")
             Choice("Quality", prefs.downloadQuality, listOf("Best available", "2160p", "1440p", "1080p", "720p", "480p")) { setString("quality", it) }

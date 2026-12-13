@@ -471,7 +471,7 @@ fun KlyroButton(
       contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
     ) {
       if (icon != null) { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
-      Text(text, fontWeight = spec.typographyWeight)
+      Text(text, fontWeight = spec.typographyWeight, maxLines = 1, softWrap = false)
     }
   } else {
     Button(
@@ -485,7 +485,7 @@ fun KlyroButton(
       contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
     ) {
       if (icon != null) { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
-      Text(text, fontWeight = spec.typographyWeight)
+      Text(text, fontWeight = spec.typographyWeight, maxLines = 1, softWrap = false)
     }
   }
 }

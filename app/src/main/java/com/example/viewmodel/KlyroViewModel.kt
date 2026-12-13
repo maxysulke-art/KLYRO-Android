@@ -403,11 +403,12 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
       } catch (error: Exception) {
         _downloaderState.update {
           it.copy(
-            isLoadingInfo = false,
-            errorMessage = error.message?.takeIf(String::isNotBlank) ?: "Could not extract video formats.",
+            errorMessage = conciseDownloaderError(error, "Could not extract video formats."),
             statusMessage = "Format extraction failed.",
           )
         }
+      } finally {
+        _downloaderState.update { it.copy(isLoadingInfo = false) }
       }
     }
   }
@@ -419,7 +420,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
     val url = current.urlInput.trim()
     val format = current.selectedFormat ?: DownloadFormat(
       id = "instant-best",
-      selector = "bv*[ext=mp4][height<=1080]+ba[ext=m4a]/b[ext=mp4]/best",
+      selector = "bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4]/best",
       label = "Best",
       spec = "Automatic MP4",
       estimatedSize = "Size varies",
@@ -517,9 +518,16 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
           )
         }
       } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        _downloaderState.update {
+          if (it.status == TaskProgressStatus.RUNNING) it.copy(
+            status = TaskProgressStatus.CANCELLED,
+            speedLabel = "—",
+            etaLabel = "--",
+            statusMessage = "Download cancelled.",
+          ) else it
+        }
         throw cancelled
       } catch (cancelled: com.yausername.youtubedl_android.YoutubeDL.CanceledException) {
-        activeDownloaderProcessId = null
         _downloaderState.update {
           it.copy(
             status = TaskProgressStatus.CANCELLED,
@@ -529,15 +537,50 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
           )
         }
       } catch (error: Exception) {
-        activeDownloaderProcessId = null
         _downloaderState.update {
           it.copy(
             status = TaskProgressStatus.FAILED,
-            errorMessage = error.message?.takeIf(String::isNotBlank) ?: "Download failed.",
+            errorMessage = conciseDownloaderError(error, "Download failed."),
             statusMessage = "Download failed.",
           )
         }
+      } finally {
+        activeDownloaderProcessId = null
+        _downloaderState.update { it.copy(isLoadingInfo = false) }
       }
+    }
+  }
+
+  private fun conciseDownloaderError(error: Throwable, fallback: String): String {
+    val raw = generateSequence(error) { it.cause }
+      .mapNotNull { it.message }
+      .firstOrNull { it.isNotBlank() }
+      ?: return fallback
+    val clean = raw
+      .replace(Regex("\u001B\\[[;\\d]*m"), "")
+      .lineSequence()
+      .map { it.trim() }
+      .filter { it.isNotBlank() }
+      .toList()
+    val diagnostic = clean.lastOrNull { it.contains("ERROR:", ignoreCase = true) }
+      ?.substringAfter("ERROR:", "")
+      ?.trim()
+      ?.takeIf { it.isNotBlank() }
+      ?: clean.lastOrNull()
+      ?: return fallback
+    val normalized = diagnostic.lowercase()
+    return when {
+      "video unavailable" in normalized || "unavailable" in normalized ->
+        "This video is unavailable. Check the link or try another video."
+      "private video" in normalized || "private" in normalized ->
+        "This video is private and cannot be downloaded."
+      "sign in to confirm your age" in normalized || "age-restricted" in normalized ->
+        "This video has an age restriction and cannot be downloaded here."
+      "timed out" in normalized || "timeout" in normalized ->
+        "The connection timed out. Check your internet and try again."
+      "unsupported url" in normalized ->
+        "This link is not supported. Use a YouTube video or Shorts URL."
+      else -> diagnostic.take(220)
     }
   }
 

@@ -285,6 +285,6 @@ fun KlyroActionButton(
       Icon(icon, contentDescription = null, tint = if (enabled) Color(0xFF07130C) else Color(0xFFE2E5E0))
       Spacer(Modifier.width(9.dp))
     }
-    Text(text, color = if (enabled) Color(0xFF07130C) else Color(0xFFE2E5E0), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+    Text(text, color = if (enabled) Color(0xFF07130C) else Color(0xFFE2E5E0), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
   }
 }

@@ -32,12 +32,13 @@ object YoutubeDlEngine {
   private fun cacheKey(url: String): String = Regex("(?:v=|youtu\\.be/|shorts/|embed/)([A-Za-z0-9_-]{11})")
     .find(url)?.groupValues?.get(1) ?: url.trim()
 
+  private val activeFfmpegProcesses = ConcurrentHashMap<String, Process>()
+
   private fun addFastExtractionOptions(request: YoutubeDLRequest): YoutubeDLRequest = request
     .addOption("--no-playlist")
     .addOption("--no-warnings")
     .addOption("--geo-bypass")
-    .addOption("--socket-timeout", "10")
-    .addOption("--extractor-args", "youtube:player_client=android_vr,android")
+    .addOption("--socket-timeout", "20")
 
   suspend fun initialize(context: Context) = withContext(Dispatchers.IO) {
     initializationMutex.withLock {
@@ -156,14 +157,68 @@ object YoutubeDlEngine {
   ): DownloadedMedia = withContext(Dispatchers.IO) {
     initialize(context)
     operationMutex.withLock {
-    val workDir = File(context.cacheDir, "klyro-youtube/$processId")
-    if (!workDir.mkdirs() && !workDir.isDirectory) {
-      throw IOException("Could not create the temporary download folder.")
-    }
+      val workDir = File(context.cacheDir, "klyro-youtube/$processId")
+      if (!workDir.mkdirs() && !workDir.isDirectory) {
+        throw IOException("Could not create the temporary download folder.")
+      }
 
+      try {
+        val hasClipRange = startTimestamp.isNotBlank() && endTimestamp.isNotBlank()
+        val downloaded = if (hasClipRange) {
+          try {
+            executeDownload(url, format, workDir, processId, startTimestamp, endTimestamp, onProgress)
+          } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+          } catch (cancelled: YoutubeDL.CanceledException) {
+            throw cancelled
+          } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw kotlinx.coroutines.CancellationException("Clip download was cancelled.")
+          } catch (sectionError: Exception) {
+            workDir.listFiles()?.forEach { it.deleteRecursively() }
+            onProgress(0f, 0L, "Section clipping failed; downloading the full file for local trimming…")
+            val fullFile = executeDownload(url, format, workDir, processId, "", "", onProgress)
+            trimWithBundledFfmpeg(
+              context = context.applicationContext,
+              source = fullFile,
+              startTimestamp = startTimestamp,
+              endTimestamp = endTimestamp,
+              processId = processId,
+              audioOnly = format.isAudioOnly,
+              onProgress = onProgress,
+            )
+          }
+        } else {
+          executeDownload(url, format, workDir, processId, "", "", onProgress)
+        }
+
+        val uri = publishOutput(context.applicationContext, downloaded, format.isAudioOnly)
+        DownloadedMedia(uri, downloaded.name)
+      } finally {
+        activeFfmpegProcesses.remove(processId)?.let { process ->
+          if (isProcessAlive(process)) process.destroy()
+        }
+        workDir.deleteRecursively()
+      }
+    }
+  }
+
+  private fun executeDownload(
+    url: String,
+    format: DownloadFormat,
+    workDir: File,
+    processId: String,
+    startTimestamp: String,
+    endTimestamp: String,
+    onProgress: (Float, Long, String) -> Unit,
+  ): File {
+    val selector = when {
+      format.isAudioOnly -> "bestaudio[ext=m4a]/bestaudio"
+      format.selector.isNotBlank() -> format.selector
+      else -> "bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4]/best"
+    }
     val request = addFastExtractionOptions(YoutubeDLRequest(url))
-      .addOption("-N", "8")
-      .addOption("--http-chunk-size", "10M")
+      .addOption("--concurrent-fragments", "4")
       .addOption("--buffer-size", "32K")
       .addOption("--retries", "3")
       .addOption("--fragment-retries", "3")
@@ -172,7 +227,7 @@ object YoutubeDlEngine {
       .addOption("--progress")
       .addOption("-o", File(workDir, "%(title).180B [%(id)s].%(ext)s").absolutePath)
       .addOption("--print", "after_move:filepath")
-      .addOption("-f", format.selector)
+      .addOption("-f", selector)
 
     if (format.isAudioOnly) {
       request.addOption("-x")
@@ -183,30 +238,99 @@ object YoutubeDlEngine {
     }
 
     if (startTimestamp.isNotBlank() && endTimestamp.isNotBlank()) {
-      request.addOption("--download-sections", "*$startTimestamp-$endTimestamp")
+      request.addOption("--download-sections", "*${startTimestamp}-${endTimestamp}")
       request.addOption("--force-keyframes-at-cuts")
     }
 
-    try {
-      val response = YoutubeDL.getInstance().execute(request, processId, true) { progress, eta, line ->
-        onProgress(progress.coerceIn(0f, 100f), eta, line)
-      }
-      val printedPath = response.out.lineSequence()
-        .map { it.trim() }
-        .lastOrNull { it.startsWith(workDir.absolutePath) }
-      val output = printedPath?.let(::File)?.takeIf { it.isFile }
-        ?: workDir.walkTopDown().filter { it.isFile }.maxByOrNull { it.lastModified() }
-        ?: throw IOException("The downloader finished but no output file was created.")
-      val uri = publishOutput(context.applicationContext, output, format.isAudioOnly)
-      DownloadedMedia(uri, output.name)
-    } finally {
-      workDir.deleteRecursively()
+    val response = YoutubeDL.getInstance().execute(request, processId, true) { progress, eta, line ->
+      onProgress(progress.coerceIn(0f, 100f), eta, line)
     }
+    val printedPath = response.out.lineSequence()
+      .map { it.trim() }
+      .lastOrNull { it.startsWith(workDir.absolutePath) }
+    return printedPath?.let(::File)?.takeIf { it.isFile }
+      ?: workDir.walkTopDown()
+        .filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
+        .maxByOrNull { it.lastModified() }
+      ?: throw IOException("yt-dlp completed but did not create an output media file.")
+  }
+
+  private fun trimWithBundledFfmpeg(
+    context: Context,
+    source: File,
+    startTimestamp: String,
+    endTimestamp: String,
+    processId: String,
+    audioOnly: Boolean,
+    onProgress: (Float, Long, String) -> Unit,
+  ): File {
+    val ffmpeg = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
+    if (!ffmpeg.isFile) throw IOException("The bundled FFmpeg executable is missing.")
+    val ffmpegLibraries = File(
+      context.noBackupFilesDir,
+      "youtubedl-android/packages/ffmpeg/usr/lib",
+    )
+    val extension = if (audioOnly) "m4a" else "mp4"
+    val trimmed = File(source.parentFile, "trimmed-${source.nameWithoutExtension}.$extension")
+    val command = mutableListOf(
+      ffmpeg.absolutePath,
+      "-y",
+      "-ss", startTimestamp,
+      "-to", endTimestamp,
+      "-i", source.absolutePath,
+    )
+    if (audioOnly) command.addAll(listOf("-vn", "-c:a", "copy"))
+    else command.addAll(listOf("-c", "copy"))
+    command.add(trimmed.absolutePath)
+
+    onProgress(99f, 0L, "Trimming clip locally with FFmpeg…")
+    val builder = ProcessBuilder(command).redirectErrorStream(true)
+    builder.environment()["LD_LIBRARY_PATH"] =
+      ffmpegLibraries.absolutePath + ":" + context.applicationInfo.nativeLibraryDir
+    builder.environment()["TMPDIR"] = context.cacheDir.absolutePath
+    val process = try {
+      builder.start()
+    } catch (error: IOException) {
+      throw IOException("Could not start the bundled FFmpeg process: ${error.message}", error)
+    }
+    activeFfmpegProcesses[processId] = process
+    try {
+      val outputLines = process.inputStream.bufferedReader().use { it.readLines() }
+      val exitCode = process.waitFor()
+      if (exitCode != 0 || !trimmed.isFile || trimmed.length() == 0L) {
+        val diagnostic = outputLines.takeLast(5).joinToString(" ").trim()
+        throw IOException(
+          diagnostic.takeIf { it.isNotBlank() }
+            ?: "FFmpeg could not trim this clip (exit code $exitCode).",
+        )
+      }
+      return trimmed
+    } catch (interrupted: InterruptedException) {
+      process.destroy()
+      Thread.currentThread().interrupt()
+      throw kotlinx.coroutines.CancellationException("Clip trimming was cancelled.")
+    } finally {
+      activeFfmpegProcesses.remove(processId)
     }
   }
 
-  fun cancel(processId: String): Boolean =
-    YoutubeDL.getInstance().destroyProcessById(processId)
+  private fun isProcessAlive(process: Process): Boolean = try {
+    process.exitValue()
+    false
+  } catch (_: IllegalThreadStateException) {
+    true
+  }
+
+  fun cancel(processId: String): Boolean {
+    val downloaderCancelled = runCatching {
+      YoutubeDL.getInstance().destroyProcessById(processId)
+    }.getOrDefault(false)
+    val ffmpegCancelled = activeFfmpegProcesses.remove(processId)?.let { process ->
+      if (isProcessAlive(process)) process.destroy()
+      true
+    } ?: false
+    return downloaderCancelled || ffmpegCancelled
+  }
 
   private fun publishOutput(context: Context, source: File, audioOnly: Boolean): Uri {
     val resolver = context.contentResolver

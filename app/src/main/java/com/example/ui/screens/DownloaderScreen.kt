@@ -7,7 +7,6 @@ import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +32,8 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -120,22 +125,34 @@ fun DownloaderScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           Box(Modifier.weight(1f)) {
             KlyroActionButton(
-              text = if (state.status == TaskProgressStatus.RUNNING) "Downloading..." else "Instant Download",
+              text = if (state.status == TaskProgressStatus.RUNNING) "Downloading…" else "Download",
               icon = Icons.Rounded.Download,
-              enabled = state.urlInput.isNotBlank() && state.status != TaskProgressStatus.RUNNING,
+              enabled = state.urlInput.isNotBlank() && !state.isLoadingInfo && state.status != TaskProgressStatus.RUNNING,
               onClick = onStartDownload,
               modifier = Modifier.testTag("downloader_download_button"),
             )
           }
           Box(Modifier.weight(1f)) {
-            KlyroButton(
-              text = if (state.isLoadingInfo) "Fetching..." else "Fetch Qualities",
-              icon = Icons.Rounded.HighQuality,
-              outlined = true,
-              enabled = state.urlInput.isNotBlank() && !state.isLoadingInfo && state.status != TaskProgressStatus.RUNNING,
+            Button(
               onClick = onLoadInfo,
-              modifier = Modifier.testTag("downloader_fetch_formats_button"),
-            )
+              enabled = state.urlInput.isNotBlank() && !state.isLoadingInfo && state.status != TaskProgressStatus.RUNNING,
+              shape = CircleShape,
+              colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF29323A),
+                contentColor = Color.White,
+                disabledContainerColor = Color(0xFF343A40),
+                disabledContentColor = Color(0xFFB8C0C7),
+              ),
+              modifier = Modifier.fillMaxWidth().height(54.dp).testTag("downloader_fetch_formats_button"),
+            ) {
+              Icon(Icons.Rounded.HighQuality, contentDescription = null)
+              Text(
+                if (state.isLoadingInfo) "Fetching…" else "Fetch",
+                maxLines = 1,
+                softWrap = false,
+                fontWeight = FontWeight.Bold,
+              )
+            }
           }
         }
         if (state.errorMessage != null) {
@@ -169,31 +186,37 @@ fun DownloaderScreen(
           Icon(Icons.Rounded.HighQuality, contentDescription = null, tint = spec.accent)
           Text("Video Quality", style = MaterialTheme.typography.titleMedium)
         }
-        Row(
-          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        LazyRow(
+          modifier = Modifier.fillMaxWidth(),
+          contentPadding = PaddingValues(horizontal = 8.dp),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          FilterChip(
-            selected = state.selectedFormat == null,
-            onClick = { state.formats.firstOrNull { !it.isAudioOnly }?.let(onSelectFormat) },
-            label = { Text("Best") },
-          )
-          listOf(1080, 720, 480).forEach { height ->
+          item {
+            FilterChip(
+              selected = state.selectedFormat == null,
+              enabled = state.status != TaskProgressStatus.RUNNING,
+              onClick = { state.formats.firstOrNull { !it.isAudioOnly }?.let(onSelectFormat) },
+              label = { Text("Best", maxLines = 1, softWrap = false) },
+            )
+          }
+          items(listOf(1080, 720, 480)) { height ->
             val format = state.formats.firstOrNull { !it.isAudioOnly && it.label.startsWith("${height}p") }
             FilterChip(
               selected = format != null && state.selectedFormat == format,
               enabled = format != null && state.status != TaskProgressStatus.RUNNING,
               onClick = { format?.let(onSelectFormat) },
-              label = { Text("${height}p") },
+              label = { Text("${height}p", maxLines = 1, softWrap = false) },
             )
           }
-          val audio = state.formats.firstOrNull { it.isAudioOnly }
-          FilterChip(
-            selected = audio != null && state.selectedFormat == audio,
-            enabled = audio != null && state.status != TaskProgressStatus.RUNNING,
-            onClick = { audio?.let(onSelectFormat) },
-            label = { Text("Audio M4A") },
-          )
+          item {
+            val audio = state.formats.firstOrNull { it.isAudioOnly }
+            FilterChip(
+              selected = audio != null && state.selectedFormat == audio,
+              enabled = audio != null && state.status != TaskProgressStatus.RUNNING,
+              onClick = { audio?.let(onSelectFormat) },
+              label = { Text("M4A", maxLines = 1, softWrap = false) },
+            )
+          }
         }
         if (state.formats.isEmpty()) {
           Text("Instant Download uses the best MP4 stream available. Fetch qualities to choose a specific resolution.",
