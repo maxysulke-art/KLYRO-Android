@@ -16,6 +16,8 @@ import com.yausername.youtubedl_android.mapper.VideoInfo
 import java.io.File
 import java.io.IOException
 import java.net.URI
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.Dispatchers
@@ -24,8 +26,16 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
+import org.json.JSONObject
 
 data class DownloadedMedia(val uri: Uri, val fileName: String)
+
+data class VideoFetchResult(
+  val videoId: String,
+  val title: String,
+  val durationSeconds: Int,
+  val formats: List<DownloadFormat>,
+)
 
 internal fun canonicalizeYouTubeUrl(raw: String): String {
   val uri = runCatching { URI(raw.trim()) }.getOrNull()
@@ -61,6 +71,7 @@ object YoutubeDlEngine {
   private val operationMutex = Mutex()
   @Volatile private var initialized = false
   private val videoInfoCache = ConcurrentHashMap<String, VideoInfo>()
+  private val videoFetchCache = ConcurrentHashMap<String, VideoFetchResult>()
 
   private fun cacheKey(url: String): String = canonicalizeYouTubeUrl(url).substringAfter("v=")
 
@@ -95,9 +106,10 @@ object YoutubeDlEngine {
   }
 
   suspend fun getInfo(context: Context, url: String): VideoInfo = withContext(Dispatchers.IO) {
-    initialize(context)
     val canonicalUrl = canonicalizeYouTubeUrl(url)
     val key = cacheKey(canonicalUrl)
+    videoInfoCache[key]?.let { return@withContext it }
+    initialize(context)
     operationMutex.withLock {
       videoInfoCache[key] ?: run {
         val request = addFastExtractionOptions(YoutubeDLRequest(canonicalUrl))
@@ -108,6 +120,150 @@ object YoutubeDlEngine {
         info
       }
     }
+  }
+
+  suspend fun fetchQualities(
+    context: Context,
+    rawUrl: String,
+    clipDurationSeconds: Int? = null,
+  ): VideoFetchResult = withContext(Dispatchers.IO) {
+    val canonicalUrl = canonicalizeYouTubeUrl(rawUrl)
+    val videoId = cacheKey(canonicalUrl)
+    videoFetchCache[videoId]?.let { return@withContext it }
+
+    val fastResult = runCatching { fetchInnerTubeFormats(videoId) }.getOrNull()
+    if (fastResult != null && fastResult.formats.isNotEmpty()) {
+      if (videoFetchCache.size >= 64) videoFetchCache.clear()
+      videoFetchCache[videoId] = fastResult
+      return@withContext fastResult
+    }
+
+    val info = getInfo(context, canonicalUrl)
+    val fallback = VideoFetchResult(
+      videoId = videoId,
+      title = info.title ?: info.fulltitle ?: "YouTube video",
+      durationSeconds = info.duration.coerceAtLeast(0),
+      formats = formatsFor(info, clipDurationSeconds),
+    )
+    if (videoFetchCache.size >= 64) videoFetchCache.clear()
+    videoFetchCache[videoId] = fallback
+    fallback
+  }
+
+  private fun fetchInnerTubeFormats(videoId: String): VideoFetchResult? {
+    val connection = URL("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+      .openConnection() as HttpURLConnection
+    return try {
+      connection.requestMethod = "POST"
+      connection.connectTimeout = 3500
+      connection.readTimeout = 3500
+      connection.doOutput = true
+      connection.setRequestProperty("Content-Type", "application/json")
+      connection.setRequestProperty(
+        "User-Agent",
+        "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)",
+      )
+      val requestBody = JSONObject()
+        .put("context", JSONObject().put("client", JSONObject()
+          .put("clientName", "IOS")
+          .put("clientVersion", "19.29.1")
+          .put("deviceMake", "Apple")
+          .put("deviceModel", "iPhone16,2")
+          .put("hl", "en")
+          .put("gl", "US")))
+        .put("videoId", videoId)
+      connection.outputStream.use { output ->
+        output.write(requestBody.toString().toByteArray(Charsets.UTF_8))
+      }
+      if (connection.responseCode !in 200..299) return null
+
+      val response = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+      val details = response.optJSONObject("videoDetails") ?: return null
+      val duration = details.optString("lengthSeconds").toIntOrNull()?.coerceAtLeast(0) ?: 0
+      val streaming = response.optJSONObject("streamingData") ?: return null
+      val allFormats = org.json.JSONArray()
+      listOf("adaptiveFormats", "formats").forEach { key ->
+        streaming.optJSONArray(key)?.let { array ->
+          for (index in 0 until array.length()) {
+            array.optJSONObject(index)?.let { allFormats.put(it) }
+          }
+        }
+      }
+
+      val available = (0 until allFormats.length()).mapNotNull { allFormats.optJSONObject(it) }
+      val audio = available.filter { it.optString("mimeType").startsWith("audio/") }
+        .maxByOrNull {
+          val mime = it.optString("mimeType")
+          (if (mime.startsWith("audio/mp4")) 1_000_000_000L else 0L) + it.optLong("bitrate")
+        }
+      val audioBytes = audio?.let { streamBytes(it, duration) } ?: 0L
+      val videoCandidates = available.filter {
+        it.optString("mimeType").startsWith("video/") && it.optInt("height") > 0
+      }
+      val selectedVideoStreams = listOf(1080, 720, 480, 360).mapNotNull { targetHeight ->
+        videoCandidates.filter { it.optInt("height") <= targetHeight }
+          .maxWithOrNull(compareBy<JSONObject> { it.optInt("height") }.thenBy { it.optLong("bitrate") })
+      }.distinctBy { it.optInt("height") }
+
+      val videoOptions = selectedVideoStreams.map { stream ->
+        val height = stream.optInt("height")
+        val mimeType = stream.optString("mimeType")
+        val videoBytes = streamBytes(stream, duration)
+        val codecs = mimeType.substringAfter("codecs=", "").lowercase()
+        val hasMuxedAudio = codecs.contains("mp4a")
+        val totalBytes = videoBytes + if (hasMuxedAudio) 0L else audioBytes
+        val fps = stream.optInt("fps")
+        val resolution = when (height) {
+          1080 -> "1080p FHD"
+          720 -> "720p HD"
+          480 -> "480p SD"
+          else -> "${height}p"
+        }
+        DownloadFormat(
+          id = stream.optInt("itag").takeIf { it > 0 }?.toString() ?: "inner-$height",
+          selector = "bestvideo[height<=$height]+bestaudio/best[height<=$height]/bestvideo+bestaudio/best",
+          label = resolution,
+          spec = listOfNotNull(
+            mimeType.substringBefore(';').substringAfter('/').uppercase(),
+            fps.takeIf { it > 0 }?.let { "$it fps" },
+          ).joinToString(" • "),
+          estimatedSize = sizeLabel(totalBytes),
+          bitrateLabel = stream.optLong("bitrate").takeIf { it > 0L }?.let { "${it / 1000L} kbps" } ?: "Bitrate varies",
+          isAudioOnly = false,
+        )
+      }.sortedByDescending { it.heightValue() }
+
+      val audioOption = audio?.let { stream ->
+        DownloadFormat(
+          id = stream.optInt("itag").takeIf { it > 0 }?.toString() ?: "inner-audio",
+          selector = "bestaudio[ext=m4a]/bestaudio/best",
+          label = "M4A Audio",
+          spec = stream.optString("mimeType").substringBefore(';').substringAfter('/').uppercase(),
+          estimatedSize = sizeLabel(audioBytes),
+          bitrateLabel = stream.optLong("bitrate").takeIf { it > 0L }?.let { "${it / 1000L} kbps" } ?: "Audio",
+          isAudioOnly = true,
+        )
+      }
+      val formats = videoOptions + listOfNotNull(audioOption)
+      if (formats.isEmpty()) return null
+      VideoFetchResult(
+        videoId = videoId,
+        title = details.optString("title").ifBlank { "YouTube video" },
+        durationSeconds = duration,
+        formats = formats,
+      )
+    } finally {
+      connection.disconnect()
+    }
+  }
+
+  private fun streamBytes(stream: JSONObject, durationSeconds: Int): Long {
+    val contentLength = stream.optLong("contentLength").takeIf { it > 0L } ?: 0L
+    if (contentLength > 0L) return contentLength
+    val bitrate = stream.optLong("bitrate")
+    if (bitrate <= 0L || durationSeconds <= 0) return 0L
+    return ((bitrate.toDouble() * durationSeconds.toDouble()) / 8.0)
+      .coerceAtMost(Long.MAX_VALUE.toDouble()).toLong()
   }
 
   fun formatsFor(info: VideoInfo, clipDurationSeconds: Int? = null): List<DownloadFormat> {
@@ -272,8 +428,9 @@ object YoutubeDlEngine {
       else -> throw IOException("Choose a supported video quality before downloading.")
     }
     val request = addFastExtractionOptions(YoutubeDLRequest(url))
-      .addOption("--concurrent-fragments", "6")
+      .addOption("--concurrent-fragments", "8")
       .addOption("--buffer-size", "32K")
+      .addOption("--http-chunk-size", "10M")
       .addOption("--retries", "3")
       .addOption("--fragment-retries", "3")
       .addOption("--no-mtime")

@@ -115,7 +115,7 @@ fun KlyroNavGraph(
       }
       composable(KlyroRoutes.LOCAL_EDITOR) {
         LocalVideoEditorScreen(editorState, { navController.popBackStack() }, viewModel::onDeviceVideoPicked,
-          viewModel::toggleEditorPlayback, viewModel::updateTrimRange, viewModel::updateAspectRatio, viewModel::updateCropZoom,
+          viewModel::toggleEditorPlayback, viewModel::updateEditorPlayhead, viewModel::updateTrimRange, viewModel::updateAspectRatio, viewModel::updateCropZoom,
           viewModel::updateCropOffset, viewModel::resetCrop, viewModel::toggleRuleOfThirds,
           defaultMuteAudio = settings.defaultMute,
           onExport = { viewModel.prepareExportFromEditor(); navController.navigate(KlyroRoutes.EXPORT) })

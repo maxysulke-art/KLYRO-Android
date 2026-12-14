@@ -329,11 +329,11 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         )
       }
       try {
-        val info = YoutubeDlEngine.getInfo(getApplication<Application>(), url)
         val clipStart = SampleKlyroCatalog.parseTimestampToSeconds(_downloaderState.value.startTimestamp)
         val clipEnd = SampleKlyroCatalog.parseTimestampToSeconds(_downloaderState.value.endTimestamp)
         val clipDuration = if (clipStart != null && clipEnd != null && clipEnd > clipStart) clipEnd - clipStart else null
-        val formats = YoutubeDlEngine.formatsFor(info, clipDuration)
+        val info = YoutubeDlEngine.fetchQualities(getApplication<Application>(), url, clipDuration)
+        val formats = info.formats
         if (formats.isEmpty()) {
           _downloaderState.update {
             it.copy(
@@ -344,7 +344,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
           }
           return@launch
         }
-        val duration = info.duration.coerceAtLeast(0)
+        val duration = info.durationSeconds.coerceAtLeast(0)
         val qualityPreference = studioSettings.value.downloadQuality
         val requestedQuality = if (qualityPreference == "Last selected") {
           studioSettings.value.lastSelectedQuality
@@ -360,7 +360,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         _downloaderState.update {
           it.copy(
             isLoadingInfo = false,
-            title = info.title ?: info.fulltitle ?: it.title.ifBlank { "YouTube video" },
+            title = info.title.ifBlank { it.title.ifBlank { "YouTube video" } },
             durationSeconds = duration,
             durationLabel = if (duration > 0) formatVideoDuration(duration) else "Duration unavailable",
             formats = formats,

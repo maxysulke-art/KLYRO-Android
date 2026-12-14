@@ -10,8 +10,8 @@ These rules apply to every future change, build, and release in this repository.
 ## Downloader architecture
 - KLYRO has one YouTube downloader engine: `youtubedl-android 0.18.1` plus its matching FFmpeg runtime.
 - Keep yt-dlp initialization and updates off the main thread. Surface initialization, extraction, and download errors to the UI; never silently replace them with simulated success.
-- Populate quality choices from the actual `VideoInfo.formats` returned by yt-dlp. Never add hardcoded resolutions, bitrates, or file-size estimates.
-- Route extraction, format selection, downloading, merging, and timestamp clipping through yt-dlp/FFmpeg. Do not recreate a downloader.
+- Format discovery may use the direct Kotlin YouTube InnerTube `/youtubei/v1/player` endpoint first, with a thread-safe in-memory cache keyed by the 11-character video ID. Build choices only from actual returned stream metadata; use `contentLength` or bitrate × duration for size estimates. If InnerTube fails or returns no usable formats, fall back to yt-dlp `getInfo` and its actual `VideoInfo.formats`. This fast path is metadata-only: yt-dlp/FFmpeg remain responsible for every download, merge, and timestamp clip.
+- Route downloading, merging, and timestamp clipping through yt-dlp/FFmpeg. InnerTube may only accelerate metadata/format discovery; it must never supply a media download path or replace yt-dlp as the downloader.
 - Keep process IDs unique and use `destroyProcessById` for real cancellation.
 - Save completed media through Android MediaStore to the public KLYRO media folders and verify the resulting URI/file.
 - Keep the bundled native ABI set explicit and verify the Python, QuickJS, and FFmpeg libraries are packaged for every supported ABI.

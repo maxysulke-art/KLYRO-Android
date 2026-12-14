@@ -3,15 +3,14 @@ package com.example.ui.screens
 import com.example.ui.theme.LocalKlyroThemeSpec
 
 import android.net.Uri
-import android.graphics.Bitmap
-import android.media.MediaMetadataRetriever
+import android.graphics.Matrix
+import android.view.TextureView
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,11 +56,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,16 +72,22 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import com.example.model.AspectRatioOption
 import com.example.model.LocalEditorState
 import com.example.model.SampleKlyroCatalog
@@ -107,6 +113,7 @@ fun LocalVideoEditorScreen(
   onBack: () -> Unit,
   onDeviceVideoPicked: (uriString: String, displayName: String?) -> Unit,
   onTogglePlayback: () -> Unit,
+  onPlaybackPositionChange: (Long) -> Unit,
   onTrimChange: (start: Float, end: Float) -> Unit,
   onAspectRatioChange: (AspectRatioOption) -> Unit,
   onCropZoomChange: (Float) -> Unit,
@@ -117,25 +124,68 @@ fun LocalVideoEditorScreen(
   defaultMuteAudio: Boolean = false,
 ) {
   val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+  val videoUri = state.pickedVideoUri
   var selectedTab by remember { mutableIntStateOf(0) } // 0 = Trim, 1 = Crop, 2 = Ratio
   var muteAudio by remember(state.pickedVideoUri, defaultMuteAudio) { mutableStateOf(defaultMuteAudio) }
   var playbackSpeed by remember { mutableFloatStateOf(1f) }
   var verticalCrop by remember { mutableStateOf(true) }
-  val previewFrame by produceState<Bitmap?>(initialValue = null, key1 = state.pickedVideoUri, key2 = state.playheadSeconds.toInt()) {
-    val uriString = state.pickedVideoUri
-    value = if (uriString.isNullOrBlank()) null else withContext(Dispatchers.IO) {
-      val retriever = MediaMetadataRetriever()
-      try {
-        retriever.setDataSource(context, Uri.parse(uriString))
-        retriever.getFrameAtTime(state.playheadSeconds.toLong() * 1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-      } catch (cancelled: kotlinx.coroutines.CancellationException) {
-        throw cancelled
-      } catch (_: Exception) {
-        null
-      } finally {
-        retriever.release()
+  val exoPlayer = remember(videoUri) {
+    ExoPlayer.Builder(context).build().apply {
+      repeatMode = Player.REPEAT_MODE_ONE
+      playWhenReady = true
+    }
+  }
+  val attachedTextureView = remember(exoPlayer) { arrayOfNulls<TextureView>(1) }
+  val inMs = (state.trimStartSeconds * 1000f).toLong().coerceAtLeast(0L)
+  val outMs = (state.trimEndSeconds * 1000f).toLong().coerceAtLeast(0L)
+
+  LaunchedEffect(exoPlayer, videoUri) {
+    if (!videoUri.isNullOrBlank()) {
+      exoPlayer.setMediaItem(MediaItem.fromUri(Uri.parse(videoUri)))
+      exoPlayer.prepare()
+    }
+  }
+  DisposableEffect(exoPlayer) {
+    val listener = object : Player.Listener {
+      override fun onVideoSizeChanged(videoSize: VideoSize) {
+        attachedTextureView[0]?.let { applyCenterCrop(it, videoSize.width, videoSize.height) }
       }
     }
+    exoPlayer.addListener(listener)
+    onDispose {
+      exoPlayer.removeListener(listener)
+      exoPlayer.release()
+    }
+  }
+  DisposableEffect(lifecycleOwner, exoPlayer, state.isPlaying) {
+    val observer = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_STOP -> exoPlayer.pause()
+        Lifecycle.Event.ON_START -> if (state.isPlaying) exoPlayer.play()
+        else -> Unit
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+  LaunchedEffect(exoPlayer, inMs) {
+    exoPlayer.seekTo(inMs)
+  }
+  LaunchedEffect(exoPlayer, state.isPlaying) {
+    if (state.isPlaying) exoPlayer.play() else exoPlayer.pause()
+  }
+  LaunchedEffect(exoPlayer, muteAudio) {
+    exoPlayer.volume = if (muteAudio) 0f else 1f
+  }
+  LaunchedEffect(exoPlayer, state.isPlaying, inMs, outMs) {
+    while (isActive && state.isPlaying) {
+      val positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+      onPlaybackPositionChange(positionMs)
+      if (outMs > inMs && positionMs >= outMs) exoPlayer.seekTo(inMs)
+      delay(60L)
+    }
+    if (!state.isPlaying) onPlaybackPositionChange(exoPlayer.currentPosition.coerceAtLeast(0L))
   }
 
   val videoPickerLauncher =
@@ -252,21 +302,32 @@ fun LocalVideoEditorScreen(
                   .clickable(onClick = onTogglePlayback)
                   .testTag("editor_video_preview"),
             ) {
-              if (previewFrame != null) {
-                Image(
-                  bitmap = previewFrame!!.asImageBitmap(),
-                  contentDescription = "Selected video preview frame",
-                  contentScale = ContentScale.Crop,
-                  modifier = Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = state.cropZoom
-                    scaleY = state.cropZoom
-                    translationX = state.cropOffsetX * (size.width * 0.25f)
-                    translationY = state.cropOffsetY * (size.height * 0.25f)
-                  },
-                )
-              } else {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant))
-              }
+              AndroidView(
+                factory = { ctx ->
+                  TextureView(ctx).also { textureView ->
+                    attachedTextureView[0] = textureView
+                    textureView.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                      val videoSize = exoPlayer.videoSize
+                      applyCenterCrop(view as TextureView, videoSize.width, videoSize.height)
+                    }
+                    exoPlayer.setVideoTextureView(textureView)
+                  }
+                },
+                update = { textureView ->
+                  if (attachedTextureView[0] !== textureView) {
+                    attachedTextureView[0] = textureView
+                    exoPlayer.setVideoTextureView(textureView)
+                  }
+                  val videoSize = exoPlayer.videoSize
+                  applyCenterCrop(textureView, videoSize.width, videoSize.height)
+                },
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                  scaleX = state.cropZoom
+                  scaleY = state.cropZoom
+                  translationX = state.cropOffsetX * (size.width * 0.25f)
+                  translationY = state.cropOffsetY * (size.height * 0.25f)
+                },
+              )
 
               if (state.showRuleOfThirds) {
                 val gridColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
@@ -733,6 +794,20 @@ private fun CropSliderRow(
         ),
     )
   }
+}
+
+private fun applyCenterCrop(textureView: TextureView, videoWidth: Int, videoHeight: Int) {
+  val viewWidth = textureView.width
+  val viewHeight = textureView.height
+  if (viewWidth <= 0 || viewHeight <= 0 || videoWidth <= 0 || videoHeight <= 0) return
+  val scale = maxOf(viewWidth.toFloat() / videoWidth, viewHeight.toFloat() / videoHeight)
+  val scaledWidth = videoWidth * scale
+  val scaledHeight = videoHeight * scale
+  val transform = Matrix().apply {
+    setScale(scale, scale)
+    postTranslate((viewWidth - scaledWidth) / 2f, (viewHeight - scaledHeight) / 2f)
+  }
+  textureView.setTransform(transform)
 }
 
 private fun resolveFileName(context: android.content.Context, uri: Uri): String? {
