@@ -13,15 +13,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -40,22 +46,26 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.model.DownloadFormat
 import com.example.model.DownloaderState
 import com.example.model.SampleKlyroCatalog
 import com.example.model.TaskProgressStatus
-import com.example.ui.components.KlyroCard
 import com.example.ui.components.KlyroPillInput
 import com.example.ui.components.KlyroTopBar
 import com.example.ui.theme.KlyroMonoFontFamily
@@ -109,13 +119,13 @@ fun DownloaderScreen(
     containerColor = spec.background,
     topBar = { KlyroTopBar("Downloader", "YOUTUBE VIDEO", onBack = onBack) },
   ) { padding ->
-    Column(
-      modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding()
-        .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)
-        .padding(bottom = 96.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
+    LazyColumn(
+      modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding(),
+      contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 116.dp),
+      verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-      KlyroCard {
+      item {
+      DownloaderStudioCard {
         Text("Video link", style = MaterialTheme.typography.titleMedium)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           KlyroPillInput(
@@ -154,10 +164,13 @@ fun DownloaderScreen(
           Text(state.errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
       }
+      }
 
+
+      item {
       if (thumbnail != null || state.title.isNotBlank() || state.previewChannel.isNotBlank() ||
         state.isLoadingInfo || state.status == TaskProgressStatus.RUNNING) {
-        KlyroCard {
+        DownloaderStudioCard {
           thumbnail?.let { bitmap ->
             Image(
               bitmap.asImageBitmap(),
@@ -179,18 +192,21 @@ fun DownloaderScreen(
           }
         }
       }
+      }
 
+
+      item {
       Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(22.dp),
         color = spec.elevatedSurface,
         contentColor = spec.textPrimary,
         border = BorderStroke(1.dp, OrionMint.copy(alpha = .58f)),
         shadowElevation = 7.dp,
       ) {
         Column(
-          modifier = Modifier.fillMaxWidth().padding(16.dp),
-          verticalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.fillMaxWidth().padding(18.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Rounded.HighQuality, contentDescription = null, tint = OrionMint)
@@ -246,25 +262,60 @@ fun DownloaderScreen(
           }
         }
       }
+      }
 
-      KlyroCard {
-        Text("Clip range", style = MaterialTheme.typography.titleMedium)
+
+      item {
+      DownloaderStudioCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+          Text("Studio timecode", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+          if (state.startTimestamp.isNotBlank() || state.endTimestamp.isNotBlank()) {
+            Text(
+              "CLEAR",
+              color = OrionMuted,
+              style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
+              modifier = Modifier.clip(CircleShape).clickable {
+                onStartChange("")
+                onEndChange("")
+              }.padding(horizontal = 10.dp, vertical = 7.dp),
+            )
+          }
+        }
         Text("Leave both empty to download the full video.", style = MaterialTheme.typography.bodySmall, color = spec.textSecondary)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          TimestampPillInput(
+        val clipLength = clipDurationLabel(state.startTimestamp, state.endTimestamp)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          StudioTimecodeCard(
+            label = "START",
             value = state.startTimestamp,
             onValueChange = onStartChange,
-            placeholder = "Start 00:00",
             modifier = Modifier.weight(1f).testTag("downloader_start_input"),
           )
-          TimestampPillInput(
+          Surface(
+            shape = CircleShape,
+            color = Color(0xFF202832),
+            border = BorderStroke(1.dp, Color(0xFF303946)),
+          ) {
+            Text(
+              clipLength,
+              color = if (clipLength == "FULL") OrionMint else OrionMuted,
+              style = MaterialTheme.typography.labelSmall.copy(fontFamily = KlyroMonoFontFamily, fontWeight = FontWeight.Bold),
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+              maxLines = 1,
+              softWrap = false,
+            )
+          }
+          StudioTimecodeCard(
+            label = "END",
             value = state.endTimestamp,
             onValueChange = onEndChange,
-            placeholder = "End 00:15",
             modifier = Modifier.weight(1f).testTag("downloader_end_input"),
           )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           listOf(5, 10, 15, 30).forEach { seconds ->
             Surface(
               onClick = {
@@ -275,7 +326,7 @@ fun DownloaderScreen(
               shape = CircleShape,
               color = OrionPill,
               border = BorderStroke(1.dp, Color(0xFF303946)),
-              modifier = Modifier.weight(1f).height(38.dp),
+              modifier = Modifier.weight(1f).height(40.dp),
             ) {
               Box(contentAlignment = Alignment.Center) {
                 Text("+${seconds}s", color = OrionMuted, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -284,9 +335,12 @@ fun DownloaderScreen(
           }
         }
       }
+      }
 
+
+      item {
       AnimatedVisibility(visible = state.status != TaskProgressStatus.IDLE) {
-        KlyroCard {
+        DownloaderStudioCard {
           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
               if (state.status == TaskProgressStatus.COMPLETED) Icon(Icons.Rounded.CheckCircle, contentDescription = "Complete", tint = spec.accent)
@@ -357,6 +411,7 @@ fun DownloaderScreen(
           }
         }
       }
+      }
     }
   }
 }
@@ -400,34 +455,92 @@ private fun DownloaderActionPill(
 }
 
 @Composable
-private fun TimestampPillInput(
+private fun StudioTimecodeCard(
+  label: String,
   value: String,
   onValueChange: (String) -> Unit,
-  placeholder: String,
   modifier: Modifier = Modifier,
 ) {
-  Surface(
-    shape = CircleShape,
-    color = OrionPill,
-    border = BorderStroke(1.dp, Color(0xFF303946)),
-    modifier = modifier.height(46.dp),
+  val interaction = remember { MutableInteractionSource() }
+  val focused by interaction.collectIsFocusedAsState()
+  val shape = RoundedCornerShape(18.dp)
+  Column(
+    modifier = modifier
+      .height(82.dp)
+      .shadow(8.dp, shape)
+      .clip(shape)
+      .background(OrionPill)
+      .border(1.dp, if (focused) OrionMint else Color(0xFF262D3A), shape)
+      .padding(horizontal = 12.dp, vertical = 10.dp),
+    verticalArrangement = Arrangement.spacedBy(5.dp),
   ) {
-    Box(
-      modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-      contentAlignment = Alignment.CenterStart,
-    ) {
-      if (value.isEmpty()) {
-        Text(placeholder, color = OrionMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-      }
-      BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFFE8EDF3)),
-        modifier = Modifier.fillMaxWidth(),
-      )
-    }
+    Text(
+      label,
+      color = if (focused) OrionMint else OrionMuted,
+      style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.2.sp),
+      maxLines = 1,
+    )
+    BasicTextField(
+      value = value,
+      onValueChange = onValueChange,
+      singleLine = true,
+      interactionSource = interaction,
+      cursorBrush = SolidColor(OrionMint),
+      textStyle = TextStyle(
+        color = Color(0xFFE8EDF3),
+        fontFamily = KlyroMonoFontFamily,
+        fontSize = 18.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontFeatureSettings = "tnum",
+      ),
+      modifier = Modifier.fillMaxWidth(),
+      decorationBox = { inner ->
+        Box {
+          if (value.isBlank()) {
+            Text(
+              "00:00",
+              color = OrionMuted.copy(alpha = .72f),
+              style = TextStyle(
+                fontFamily = KlyroMonoFontFamily,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+              ),
+            )
+          }
+          inner()
+        }
+      },
+    )
   }
+}
+
+@Composable
+private fun DownloaderStudioCard(content: @Composable ColumnScope.() -> Unit) {
+  val spec = LocalKlyroThemeSpec.current
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(22.dp),
+    color = spec.surface,
+    contentColor = spec.textPrimary,
+    border = BorderStroke(1.dp, spec.outline),
+    shadowElevation = 5.dp,
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(18.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+      content = content,
+    )
+  }
+}
+
+private fun clipDurationLabel(start: String, end: String): String {
+  if (start.isBlank() && end.isBlank()) return "FULL"
+  val startSeconds = SampleKlyroCatalog.parseTimestampToSeconds(start) ?: return "—"
+  val endSeconds = SampleKlyroCatalog.parseTimestampToSeconds(end) ?: return "—"
+  val duration = endSeconds - startSeconds
+  if (duration <= 0) return "—"
+  return if (duration < 60) duration.toString() + "s" else (duration / 60).toString() + "m " + (duration % 60).toString() + "s"
 }
 
 @Composable

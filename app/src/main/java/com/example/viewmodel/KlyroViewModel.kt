@@ -529,9 +529,11 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   private fun conciseDownloaderError(error: Throwable, fallback: String): String {
-    val raw = generateSequence(error) { it.cause }
-      .mapNotNull { it.message }
-      .firstOrNull { it.isNotBlank() }
+    val messages = generateSequence(error) { it.cause }
+      .mapNotNull { it.message?.takeIf(String::isNotBlank) }
+      .toList()
+    val raw = messages.firstOrNull { it.contains("ERROR:", ignoreCase = true) }
+      ?: messages.lastOrNull()
       ?: return fallback
     val clean = raw
       .replace(Regex("\u001B\\[[;\\d]*m"), "")
@@ -545,20 +547,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
       ?.takeIf { it.isNotBlank() }
       ?: clean.lastOrNull()
       ?: return fallback
-    val normalized = diagnostic.lowercase()
-    return when {
-      "video unavailable" in normalized || "unavailable" in normalized ->
-        "This video is unavailable. Check the link or try another video."
-      "private video" in normalized || "private" in normalized ->
-        "This video is private and cannot be downloaded."
-      "sign in to confirm your age" in normalized || "age-restricted" in normalized ->
-        "This video has an age restriction and cannot be downloaded here."
-      "timed out" in normalized || "timeout" in normalized ->
-        "The connection timed out. Check your internet and try again."
-      "unsupported url" in normalized ->
-        "This link is not supported. Use a YouTube video or Shorts URL."
-      else -> diagnostic.take(220)
-    }
+    return diagnostic.take(220)
   }
 
   fun cancelDownloaderDownload() {

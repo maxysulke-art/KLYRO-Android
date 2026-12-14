@@ -5,7 +5,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -86,7 +85,7 @@ fun KlyroNavGraph(
     contentWindowInsets = WindowInsets(0, 0, 0, 0),
     bottomBar = {
       KlyroFloatingNavBar(
-        modifier = Modifier.fillMaxWidth().background(Color.Transparent),
+        modifier = Modifier.fillMaxWidth(),
         selectedTab = selectedTab,
         onTabSelected = { tab ->
           val route = when (tab) {

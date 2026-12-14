@@ -70,8 +70,8 @@ object YoutubeDlEngine {
     .addOption("--no-playlist")
     .addOption("--no-warnings")
     .addOption("--no-check-formats")
+    .addOption("--ignore-no-formats-error")
     .addOption("--socket-timeout", "8")
-    .addOption("--extractor-args", "youtube:player_client=android")
 
   suspend fun initialize(context: Context) = withContext(Dispatchers.IO) {
     initializationMutex.withLock {
@@ -121,7 +121,7 @@ object YoutubeDlEngine {
     val supportedHeights = setOf(1080, 720, 480, 360)
 
     val videoOptions = formats
-      .filter { it.height in supportedHeights && it.vcodec != "none" && it.ext == "mp4" }
+      .filter { it.height in supportedHeights && it.vcodec != "none" && it.ext in setOf("mp4", "webm") }
       .groupBy { it.height }
       .mapNotNull { (height, variants) ->
         val chosen = variants.maxWithOrNull(
@@ -130,7 +130,7 @@ object YoutubeDlEngine {
         ) ?: return@mapNotNull null
         val id = chosen.formatId ?: return@mapNotNull null
         val hasAudio = !chosen.acodec.isNullOrBlank() && chosen.acodec != "none"
-        val selector = "bestvideo[ext=mp4][height<=$height]+bestaudio[ext=m4a]/best[ext=mp4][height<=$height]/best[height<=$height]"
+        val selector = "bestvideo[height<=$height]+bestaudio/best[height<=$height]/bestvideo+bestaudio/best"
         val videoSize = estimatedBytes(chosen, estimateDuration, sourceDuration)
         val audioSize = if (hasAudio) 0L else audio?.let {
           estimatedBytes(it, estimateDuration, sourceDuration)
@@ -159,7 +159,7 @@ object YoutubeDlEngine {
       val size = estimatedBytes(it, estimateDuration, sourceDuration)
       DownloadFormat(
         id = id,
-        selector = "bestaudio[ext=m4a]",
+        selector = "bestaudio[ext=m4a]/bestaudio/best",
         label = "M4A Audio",
         spec = "M4A",
         estimatedSize = sizeLabel(size),
@@ -265,9 +265,9 @@ object YoutubeDlEngine {
   ): File {
     val maxHeight = format.heightValue()
     val selector = when {
-      format.isAudioOnly -> "bestaudio[ext=m4a]"
+      format.isAudioOnly -> "bestaudio[ext=m4a]/bestaudio/best"
       maxHeight in setOf(1080, 720, 480, 360) ->
-        "bestvideo[ext=mp4][height<=$maxHeight]+bestaudio[ext=m4a]/best[ext=mp4][height<=$maxHeight]/best[height<=$maxHeight]"
+        "bestvideo[height<=$maxHeight]+bestaudio/best[height<=$maxHeight]/bestvideo+bestaudio/best"
       format.selector.isNotBlank() -> format.selector
       else -> throw IOException("Choose a supported video quality before downloading.")
     }
