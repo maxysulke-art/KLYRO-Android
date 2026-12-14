@@ -4,21 +4,23 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -79,43 +81,11 @@ fun KlyroNavGraph(
     KlyroRoutes.LOCAL_EDITOR, KlyroRoutes.EXPORT -> KlyroPrimaryTab.EDITOR
     else -> KlyroPrimaryTab.SETTINGS
   }
-  Scaffold(
-    modifier = modifier,
-    containerColor = Color.Transparent,
-    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    bottomBar = {
-      KlyroFloatingNavBar(
-        modifier = Modifier.fillMaxWidth(),
-        selectedTab = selectedTab,
-        onTabSelected = { tab ->
-          val route = when (tab) {
-            KlyroPrimaryTab.HOME -> KlyroRoutes.HOME
-            KlyroPrimaryTab.DOWNLOADER -> KlyroRoutes.DOWNLOADER
-            KlyroPrimaryTab.EDITOR -> KlyroRoutes.LOCAL_EDITOR
-            KlyroPrimaryTab.SETTINGS -> KlyroRoutes.SETTINGS
-          }
-          navController.navigate(route) {
-            popUpTo(KlyroRoutes.HOME) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
-          }
-        },
-        onQuickAction = { action ->
-          when (action) {
-            KlyroQuickAction.PASTE_YOUTUBE_URL -> {
-              clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let(viewModel::updateDownloaderUrl)
-              navController.navigate(KlyroRoutes.DOWNLOADER)
-            }
-            KlyroQuickAction.IMPORT_LOCAL_MP4 -> navController.navigate(KlyroRoutes.LOCAL_EDITOR)
-          }
-        },
-      )
-    },
-  ) { contentPadding ->
+  Box(modifier = modifier.fillMaxSize().background(Color(0xFF080B0E))) {
     NavHost(
       navController = navController,
       startDestination = KlyroRoutes.HOME,
-      modifier = Modifier.padding(contentPadding),
+      modifier = Modifier.fillMaxSize(),
       enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(260)) + fadeIn(tween(220)) },
       exitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(260)) + fadeOut(tween(180)) },
       popEnterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(260)) + fadeIn(tween(220)) },
@@ -155,5 +125,31 @@ fun KlyroNavGraph(
           viewModel::startExport, viewModel::cancelExport, viewModel::markSavedToMoviesKlyro, viewModel::markShareTriggered)
       }
     }
+    KlyroFloatingNavBar(
+      modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+      selectedTab = selectedTab,
+      onTabSelected = { tab ->
+        val route = when (tab) {
+          KlyroPrimaryTab.HOME -> KlyroRoutes.HOME
+          KlyroPrimaryTab.DOWNLOADER -> KlyroRoutes.DOWNLOADER
+          KlyroPrimaryTab.EDITOR -> KlyroRoutes.LOCAL_EDITOR
+          KlyroPrimaryTab.SETTINGS -> KlyroRoutes.SETTINGS
+        }
+        navController.navigate(route) {
+          popUpTo(KlyroRoutes.HOME) { saveState = true }
+          launchSingleTop = true
+          restoreState = true
+        }
+      },
+      onQuickAction = { action ->
+        when (action) {
+          KlyroQuickAction.PASTE_YOUTUBE_URL -> {
+            clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let(viewModel::updateDownloaderUrl)
+            navController.navigate(KlyroRoutes.DOWNLOADER)
+          }
+          KlyroQuickAction.IMPORT_LOCAL_MP4 -> navController.navigate(KlyroRoutes.LOCAL_EDITOR)
+        }
+      },
+    )
   }
 }

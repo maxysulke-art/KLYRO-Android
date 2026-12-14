@@ -5,43 +5,52 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
-import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +59,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -58,26 +66,28 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.DownloadFormat
 import com.example.model.DownloaderState
 import com.example.model.SampleKlyroCatalog
 import com.example.model.TaskProgressStatus
-import com.example.ui.components.KlyroPillInput
-import com.example.ui.components.KlyroTopBar
-import com.example.ui.theme.KlyroMonoFontFamily
-import com.example.ui.theme.LocalKlyroThemeSpec
 import java.net.HttpURLConnection
 import java.net.URL
 
-private val OrionMint = Color(0xFF7CE3A0)
-private val OrionInk = Color(0xFF07130C)
-private val OrionPill = Color(0xFF141820)
-private val OrionMuted = Color(0xFF9AA4B2)
+private val ScreenBackground = Color(0xFF080B0E)
+private val CapsuleSurface = Color(0xFF141A20)
+private val CapsuleBorder = Color(0xFF1F2832)
+private val Mint = Color(0xFF7CE3A0)
+private val Ink = Color(0xFF07130C)
+private val PrimaryText = Color(0xFFF2F5F8)
+private val MutedText = Color(0xFF7E8B99)
+private val ErrorText = Color(0xFFFF6B6B)
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun DownloaderScreen(
   state: DownloaderState,
@@ -91,7 +101,6 @@ fun DownloaderScreen(
   onCancelDownload: () -> Unit,
   onOpenInEditor: () -> Unit,
 ) {
-  val spec = LocalKlyroThemeSpec.current
   val animatedProgress by animateFloatAsState(state.progress, label = "downloader_progress")
   val clipboard = LocalClipboardManager.current
   val context = LocalContext.current
@@ -114,208 +123,196 @@ fun DownloaderScreen(
       }
     }
   }
+  val validUrl = state.videoId != null
+  val fetching = state.isLoadingInfo
 
-  Scaffold(
-    containerColor = spec.background,
-    topBar = { KlyroTopBar("Downloader", "YOUTUBE VIDEO", onBack = onBack) },
-  ) { padding ->
-    LazyColumn(
-      modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding(),
-      contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 116.dp),
-      verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-      item {
-      DownloaderStudioCard {
-        Text("Video link", style = MaterialTheme.typography.titleMedium)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          KlyroPillInput(
-            value = state.urlInput,
-            onValueChange = onUrlChange,
-            placeholder = "Paste YouTube link...",
-            leadingIcon = Icons.Rounded.Link,
-            modifier = Modifier.weight(1f).testTag("downloader_url_input"),
-          )
-          TextButtonPill("Paste") {
+  LazyColumn(
+    modifier = Modifier.fillMaxSize().background(ScreenBackground).statusBarsPadding().padding(top = 12.dp),
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 116.dp),
+    verticalArrangement = Arrangement.spacedBy(18.dp),
+  ) {
+    item {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Surface(
+          modifier = Modifier.weight(1f).height(52.dp),
+          shape = CircleShape,
+          color = CapsuleSurface,
+          border = BorderStroke(1.dp, CapsuleBorder),
+        ) {
+          Row(
+            modifier = Modifier.padding(start = 8.dp, end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Box(
+              modifier = Modifier.size(36.dp).background(Mint, CircleShape),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(Icons.Rounded.Link, contentDescription = null, tint = Ink, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            BasicTextField(
+              value = state.urlInput,
+              onValueChange = onUrlChange,
+              singleLine = true,
+              textStyle = TextStyle(color = PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.Medium),
+              cursorBrush = SolidColor(Mint),
+              modifier = Modifier.weight(1f).testTag("downloader_url_input"),
+              decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                  if (state.urlInput.isEmpty()) {
+                    Text("Paste YouTube link...", color = MutedText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                  }
+                  inner()
+                }
+              },
+            )
+            if (state.urlInput.isNotEmpty()) {
+              Box(
+                modifier = Modifier.size(28.dp).background(CapsuleBorder, CircleShape)
+                  .clickable { onUrlChange("") },
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(Icons.Rounded.Close, contentDescription = "Clear link", tint = PrimaryText, modifier = Modifier.size(15.dp))
+              }
+            }
+          }
+        }
+        Surface(
+          onClick = {
             clipboard.getText()?.text?.trim()?.takeIf(String::isNotBlank)?.let(onUrlChange)
+          },
+          modifier = Modifier.size(52.dp),
+          shape = CircleShape,
+          color = CapsuleSurface,
+          border = BorderStroke(1.dp, CapsuleBorder),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.ContentPaste, contentDescription = "Paste link", tint = Mint, modifier = Modifier.size(20.dp))
           }
-          IconButton(onClick = { onUrlChange("") }, enabled = state.urlInput.isNotBlank()) {
-            Icon(Icons.Rounded.Close, contentDescription = "Clear URL", tint = OrionMuted)
-          }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          DownloaderActionPill(
-            text = if (state.status == TaskProgressStatus.RUNNING) "Downloading…" else "Download",
-            icon = Icons.Rounded.Download,
-            enabled = state.urlInput.isNotBlank() && state.status != TaskProgressStatus.RUNNING,
-            mint = true,
-            modifier = Modifier.weight(1f).testTag("downloader_download_button"),
-            onClick = onStartDownload,
-          )
-          DownloaderActionPill(
-            text = if (state.isLoadingInfo) "Fetching…" else "Fetch",
-            icon = Icons.Rounded.HighQuality,
-            enabled = state.urlInput.isNotBlank() && !state.isLoadingInfo && state.status != TaskProgressStatus.RUNNING,
-            mint = false,
-            modifier = Modifier.weight(1f).testTag("downloader_fetch_formats_button"),
-            onClick = onLoadInfo,
-          )
-        }
-        if (state.errorMessage != null) {
-          Text(state.errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
       }
+      Spacer(Modifier.height(12.dp))
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        DownloaderActionPill(
+          text = "Download",
+          icon = Icons.Rounded.Download,
+          enabled = validUrl && state.status != TaskProgressStatus.RUNNING,
+          mint = true,
+          modifier = Modifier.weight(1f).height(46.dp).testTag("downloader_download_button"),
+          onClick = onStartDownload,
+        )
+        FetchActionPill(
+          fetching = fetching,
+          enabled = state.urlInput.isNotBlank() && !fetching && state.status != TaskProgressStatus.RUNNING,
+          modifier = Modifier.weight(1f).height(46.dp).testTag("downloader_fetch_formats_button"),
+          onClick = onLoadInfo,
+        )
       }
+      if (state.errorMessage != null) {
+        Spacer(Modifier.height(8.dp))
+        Text(state.errorMessage, color = ErrorText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+    }
 
-
-      item {
-      if (thumbnail != null || state.title.isNotBlank() || state.previewChannel.isNotBlank() ||
-        state.isLoadingInfo || state.status == TaskProgressStatus.RUNNING) {
-        DownloaderStudioCard {
-          thumbnail?.let { bitmap ->
+    item {
+      AnimatedVisibility(visible = validUrl) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          if (thumbnail != null) {
             Image(
-              bitmap.asImageBitmap(),
+              bitmap = thumbnail!!.asImageBitmap(),
               contentDescription = "Video thumbnail",
-              modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(18.dp)),
+              modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(24.dp)),
               contentScale = ContentScale.Crop,
             )
           }
-          Text(
-            state.title.ifBlank { if (state.isLoadingInfo) "Checking video formats…" else "YouTube video preview" },
-            style = MaterialTheme.typography.titleMedium,
-            color = spec.textPrimary,
-          )
-          if (state.previewChannel.isNotBlank()) {
-            Text(state.previewChannel, style = MaterialTheme.typography.bodySmall, color = spec.textSecondary)
-          }
-          if (state.durationLabel.isNotBlank()) {
-            Text(state.durationLabel, style = MaterialTheme.typography.bodySmall, color = spec.textSecondary)
+          if (state.title.isNotBlank()) {
+            Text(state.title, color = PrimaryText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
         }
       }
-      }
+    }
 
-
-      item {
-      Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = spec.elevatedSurface,
-        contentColor = spec.textPrimary,
-        border = BorderStroke(1.dp, OrionMint.copy(alpha = .58f)),
-        shadowElevation = 7.dp,
-      ) {
-        Column(
-          modifier = Modifier.fillMaxWidth().padding(18.dp),
-          verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Rounded.HighQuality, contentDescription = null, tint = OrionMint)
-            Column(Modifier.weight(1f)) {
-              Text("Video Quality", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-              Text("Choose a resolution and see its estimated size", style = MaterialTheme.typography.bodySmall, color = spec.textSecondary)
-            }
-          }
-          if (state.formats.isEmpty()) {
-            Text(
-              "Default download is capped at 720p. Fetch qualities to view available resolutions and estimated sizes.",
-              style = MaterialTheme.typography.bodyMedium,
-              color = spec.textSecondary,
+    item {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Quality", color = PrimaryText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Crossfade(targetState = fetching, label = "quality_loading_transition") { loading ->
+          if (loading) {
+            val transition = rememberInfiniteTransition(label = "quality_skeleton")
+            val alpha by transition.animateFloat(
+              initialValue = 0.35f,
+              targetValue = 1f,
+              animationSpec = infiniteRepeatable(
+                animation = tween(750, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+              ),
+              label = "quality_skeleton_alpha",
             )
-          } else {
-            state.formats.forEach { format ->
-              val selected = state.selectedFormat == format
-              val title = when {
-                format.isAudioOnly -> "M4A Audio"
-                format.label.startsWith("1080p") -> "1080p FHD"
-                format.label.startsWith("720p") -> "720p HD"
-                format.label.startsWith("480p") -> "480p SD"
-                format.label.startsWith("360p") -> "360p"
-                else -> format.label
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              repeat(4) {
+                Box(
+                  Modifier.width(88.dp).height(40.dp).clip(CircleShape)
+                    .background(androidx.compose.ui.graphics.lerp(CapsuleSurface, Color(0xFF202934), alpha)),
+                )
               }
-              Surface(
-                onClick = { onSelectFormat(format) },
-                enabled = state.status != TaskProgressStatus.RUNNING,
-                shape = RoundedCornerShape(16.dp),
-                color = if (selected) OrionMint else OrionPill,
-                contentColor = if (selected) OrionInk else spec.textPrimary,
-                border = BorderStroke(
-                  if (selected) 1.8.dp else 1.dp,
-                  if (selected) OrionMint else Color(0xFF303946),
-                ),
-                modifier = Modifier.fillMaxWidth(),
-              ) {
-                Row(
-                  modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                  Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (selected) OrionInk else spec.textPrimary)
-                    Text("Estimated size • ${format.estimatedSize}", style = MaterialTheme.typography.bodySmall, color = if (selected) OrionInk.copy(alpha = .78f) else OrionMuted)
-                  }
-                  if (selected) {
-                    Text("SELECTED", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = OrionInk)
-                  }
-                }
+            }
+          } else {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              items(state.formats, key = { it.id }) { format ->
+                QualityPill(
+                  format = format,
+                  selected = state.selectedFormat == format,
+                  enabled = state.status != TaskProgressStatus.RUNNING,
+                  onClick = { onSelectFormat(format) },
+                )
               }
             }
           }
         }
       }
-      }
+    }
 
-
-      item {
-      DownloaderStudioCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-          Text("Studio timecode", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+    item {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text("Clip", color = PrimaryText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
           if (state.startTimestamp.isNotBlank() || state.endTimestamp.isNotBlank()) {
             Text(
-              "CLEAR",
-              color = OrionMuted,
-              style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
+              "Clear",
+              color = Mint,
+              fontSize = 13.sp,
+              fontWeight = FontWeight.Medium,
               modifier = Modifier.clip(CircleShape).clickable {
                 onStartChange("")
                 onEndChange("")
-              }.padding(horizontal = 10.dp, vertical = 7.dp),
+              }.padding(horizontal = 8.dp, vertical = 4.dp),
             )
           }
         }
-        Text("Leave both empty to download the full video.", style = MaterialTheme.typography.bodySmall, color = spec.textSecondary)
-        val clipLength = clipDurationLabel(state.startTimestamp, state.endTimestamp)
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          StudioTimecodeCard(
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          StudioTimecodePill(
             label = "START",
             value = state.startTimestamp,
+            placeholder = "00:00",
             onValueChange = onStartChange,
             modifier = Modifier.weight(1f).testTag("downloader_start_input"),
           )
-          Surface(
-            shape = CircleShape,
-            color = Color(0xFF202832),
-            border = BorderStroke(1.dp, Color(0xFF303946)),
-          ) {
-            Text(
-              clipLength,
-              color = if (clipLength == "FULL") OrionMint else OrionMuted,
-              style = MaterialTheme.typography.labelSmall.copy(fontFamily = KlyroMonoFontFamily, fontWeight = FontWeight.Bold),
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-              maxLines = 1,
-              softWrap = false,
-            )
-          }
-          StudioTimecodeCard(
+          StudioTimecodePill(
             label = "END",
             value = state.endTimestamp,
+            placeholder = "00:15",
             onValueChange = onEndChange,
             modifier = Modifier.weight(1f).testTag("downloader_end_input"),
           )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           listOf(5, 10, 15, 30).forEach { seconds ->
             Surface(
               onClick = {
@@ -323,59 +320,55 @@ fun DownloaderScreen(
                 onEndChange(SampleKlyroCatalog.formatSeconds(start + seconds))
                 if (state.startTimestamp.isBlank()) onStartChange("00:00")
               },
+              modifier = Modifier.weight(1f).height(38.dp),
               shape = CircleShape,
-              color = OrionPill,
-              border = BorderStroke(1.dp, Color(0xFF303946)),
-              modifier = Modifier.weight(1f).height(40.dp),
+              color = CapsuleSurface,
+              border = BorderStroke(1.dp, CapsuleBorder),
             ) {
               Box(contentAlignment = Alignment.Center) {
-                Text("+${seconds}s", color = OrionMuted, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text("+${seconds}s", color = PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
               }
             }
           }
         }
       }
-      }
+    }
 
-
-      item {
+    item {
       AnimatedVisibility(visible = state.status != TaskProgressStatus.IDLE) {
-        DownloaderStudioCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-              if (state.status == TaskProgressStatus.COMPLETED) Icon(Icons.Rounded.CheckCircle, contentDescription = "Complete", tint = spec.accent)
-              Text(
-                when (state.status) {
-                  TaskProgressStatus.RUNNING -> "Downloading"
-                  TaskProgressStatus.COMPLETED -> "Download complete"
-                  TaskProgressStatus.CANCELLED -> "Download cancelled"
-                  TaskProgressStatus.FAILED -> "Download failed"
-                  TaskProgressStatus.IDLE -> ""
-                },
-                style = MaterialTheme.typography.titleMedium,
-              )
-            }
-            Text("${(animatedProgress * 100).toInt()}%", fontFamily = KlyroMonoFontFamily, fontWeight = FontWeight.Bold, color = spec.accent)
+            Text(
+              when (state.status) {
+                TaskProgressStatus.RUNNING -> "Downloading"
+                TaskProgressStatus.COMPLETED -> "Download complete"
+                TaskProgressStatus.CANCELLED -> "Download cancelled"
+                TaskProgressStatus.FAILED -> "Download failed"
+                TaskProgressStatus.IDLE -> ""
+              },
+              color = PrimaryText,
+              fontWeight = FontWeight.SemiBold,
+            )
+            Text("${(animatedProgress * 100).toInt()}%", color = Mint, fontWeight = FontWeight.SemiBold)
           }
           LinearProgressIndicator(
             progress = { animatedProgress },
-            modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
-            color = spec.accent,
-            trackColor = spec.elevatedSurface,
+            modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
+            color = Mint,
+            trackColor = CapsuleBorder,
           )
           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(state.speedLabel, style = MaterialTheme.typography.labelMedium, fontFamily = KlyroMonoFontFamily)
-            Text("ETA ${state.etaLabel}", style = MaterialTheme.typography.labelMedium, fontFamily = KlyroMonoFontFamily)
+            Text(state.speedLabel, color = MutedText, fontSize = 12.sp)
+            Text("ETA ${state.etaLabel}", color = MutedText, fontSize = 12.sp)
           }
-          Text(state.downloadedLabel, style = MaterialTheme.typography.bodySmall, color = spec.textSecondary)
-          Text(state.statusMessage, style = MaterialTheme.typography.bodySmall, color = spec.textSecondary)
+          Text(state.downloadedLabel, color = MutedText, fontSize = 12.sp)
           when (state.status) {
             TaskProgressStatus.RUNNING -> DownloaderActionPill(
               text = "Cancel",
               icon = Icons.Rounded.Close,
               enabled = true,
               mint = false,
-              modifier = Modifier.fillMaxWidth().testTag("downloader_cancel_button"),
+              modifier = Modifier.fillMaxWidth(),
               onClick = onCancelDownload,
             )
             TaskProgressStatus.COMPLETED -> {
@@ -385,7 +378,7 @@ fun DownloaderScreen(
                   icon = Icons.Rounded.ContentCut,
                   enabled = true,
                   mint = false,
-                  modifier = Modifier.fillMaxWidth().testTag("downloader_open_editor_button"),
+                  modifier = Modifier.fillMaxWidth(),
                   onClick = onOpenInEditor,
                 )
               }
@@ -411,7 +404,6 @@ fun DownloaderScreen(
           }
         }
       }
-      }
     }
   }
 }
@@ -426,14 +418,14 @@ private fun DownloaderActionPill(
   onClick: () -> Unit,
 ) {
   val background = when {
-    mint && enabled -> OrionMint
-    mint -> Color(0xFF3A4540)
-    else -> Color(0xFF29323A)
+    mint && enabled -> Mint
+    mint -> CapsuleSurface
+    else -> CapsuleSurface
   }
   val foreground = when {
-    mint && enabled -> OrionInk
-    mint -> Color(0xFFB6C2BA)
-    else -> Color(0xFFF0F3F6)
+    mint && enabled -> Ink
+    mint -> MutedText
+    else -> PrimaryText
   }
   Surface(
     onClick = onClick,
@@ -441,111 +433,133 @@ private fun DownloaderActionPill(
     shape = CircleShape,
     color = background,
     contentColor = foreground,
-    modifier = modifier.height(48.dp),
+    border = if (mint && !enabled || !mint) BorderStroke(1.dp, CapsuleBorder) else null,
+    modifier = modifier.height(46.dp),
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 12.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.Center,
     ) {
-      Icon(icon, contentDescription = null, modifier = Modifier.padding(end = 7.dp))
-      Text(text, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+      Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(18.dp))
+      Spacer(Modifier.width(7.dp))
+      Text(text, color = foreground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
   }
 }
 
 @Composable
-private fun StudioTimecodeCard(
+private fun FetchActionPill(
+  fetching: Boolean,
+  enabled: Boolean,
+  modifier: Modifier = Modifier,
+  onClick: () -> Unit,
+) {
+  Surface(
+    onClick = onClick,
+    enabled = enabled,
+    shape = CircleShape,
+    color = CapsuleSurface,
+    border = BorderStroke(1.dp, CapsuleBorder),
+    modifier = modifier.height(46.dp),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.Center,
+    ) {
+      if (fetching) {
+        CircularProgressIndicator(color = Mint, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+      } else {
+        Icon(Icons.Rounded.HighQuality, contentDescription = null, tint = Mint, modifier = Modifier.size(18.dp))
+      }
+      Spacer(Modifier.width(7.dp))
+      Text("Fetch", color = PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+  }
+}
+
+@Composable
+private fun QualityPill(
+  format: DownloadFormat,
+  selected: Boolean,
+  enabled: Boolean,
+  onClick: () -> Unit,
+) {
+  Surface(
+    onClick = onClick,
+    enabled = enabled,
+    shape = CircleShape,
+    color = if (selected) Mint else CapsuleSurface,
+    contentColor = if (selected) Ink else PrimaryText,
+    border = if (selected) null else BorderStroke(1.dp, CapsuleBorder),
+    modifier = Modifier.height(40.dp),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 16.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.Center,
+    ) {
+      if (selected) {
+        Icon(Icons.Rounded.Check, contentDescription = null, tint = Ink, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(6.dp))
+      }
+      Text(
+        "${format.label} • ${format.estimatedSize}",
+        color = if (selected) Ink else PrimaryText,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        softWrap = false,
+      )
+    }
+  }
+}
+
+@Composable
+private fun StudioTimecodePill(
   label: String,
   value: String,
+  placeholder: String,
   onValueChange: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val interaction = remember { MutableInteractionSource() }
   val focused by interaction.collectIsFocusedAsState()
-  val shape = RoundedCornerShape(18.dp)
-  Column(
-    modifier = modifier
-      .height(82.dp)
-      .shadow(8.dp, shape)
-      .clip(shape)
-      .background(OrionPill)
-      .border(1.dp, if (focused) OrionMint else Color(0xFF262D3A), shape)
-      .padding(horizontal = 12.dp, vertical = 10.dp),
-    verticalArrangement = Arrangement.spacedBy(5.dp),
-  ) {
-    Text(
-      label,
-      color = if (focused) OrionMint else OrionMuted,
-      style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.2.sp),
-      maxLines = 1,
-    )
-    BasicTextField(
-      value = value,
-      onValueChange = onValueChange,
-      singleLine = true,
-      interactionSource = interaction,
-      cursorBrush = SolidColor(OrionMint),
-      textStyle = TextStyle(
-        color = Color(0xFFE8EDF3),
-        fontFamily = KlyroMonoFontFamily,
-        fontSize = 18.sp,
-        fontWeight = FontWeight.SemiBold,
-        fontFeatureSettings = "tnum",
-      ),
-      modifier = Modifier.fillMaxWidth(),
-      decorationBox = { inner ->
-        Box {
-          if (value.isBlank()) {
-            Text(
-              "00:00",
-              color = OrionMuted.copy(alpha = .72f),
-              style = TextStyle(
-                fontFamily = KlyroMonoFontFamily,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFeatureSettings = "tnum",
-              ),
-            )
-          }
-          inner()
-        }
-      },
-    )
-  }
-}
-
-@Composable
-private fun DownloaderStudioCard(content: @Composable ColumnScope.() -> Unit) {
-  val spec = LocalKlyroThemeSpec.current
   Surface(
-    modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(22.dp),
-    color = spec.surface,
-    contentColor = spec.textPrimary,
-    border = BorderStroke(1.dp, spec.outline),
-    shadowElevation = 5.dp,
+    modifier = modifier.height(46.dp),
+    shape = CircleShape,
+    color = CapsuleSurface,
+    border = BorderStroke(1.dp, if (focused) Mint else CapsuleBorder),
   ) {
-    Column(
-      modifier = Modifier.fillMaxWidth().padding(18.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-      content = content,
-    )
-  }
-}
-
-private fun clipDurationLabel(start: String, end: String): String {
-  if (start.isBlank() && end.isBlank()) return "FULL"
-  val startSeconds = SampleKlyroCatalog.parseTimestampToSeconds(start) ?: return "—"
-  val endSeconds = SampleKlyroCatalog.parseTimestampToSeconds(end) ?: return "—"
-  val duration = endSeconds - startSeconds
-  if (duration <= 0) return "—"
-  return if (duration < 60) duration.toString() + "s" else (duration / 60).toString() + "m " + (duration % 60).toString() + "s"
-}
-
-@Composable
-private fun TextButtonPill(label: String, onClick: () -> Unit) {
-  Surface(shape = CircleShape, color = OrionPill, onClick = onClick) {
-    Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp), color = OrionMuted, fontWeight = FontWeight.SemiBold)
+    Row(
+      modifier = Modifier.padding(horizontal = 16.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Text(label, color = MutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+      BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        interactionSource = interaction,
+        cursorBrush = SolidColor(Mint),
+        textStyle = TextStyle(
+          color = PrimaryText,
+          fontSize = 15.sp,
+          fontWeight = FontWeight.SemiBold,
+          fontFeatureSettings = "tnum",
+        ),
+        modifier = Modifier.weight(1f),
+        decorationBox = { inner ->
+          Box(contentAlignment = Alignment.CenterStart) {
+            if (value.isBlank()) {
+              Text(placeholder, color = MutedText, fontSize = 15.sp, maxLines = 1)
+            }
+            inner()
+          }
+        },
+      )
+    }
   }
 }
