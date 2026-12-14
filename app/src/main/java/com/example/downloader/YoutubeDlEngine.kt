@@ -15,7 +15,11 @@ import com.yausername.youtubedl_android.mapper.VideoFormat
 import com.yausername.youtubedl_android.mapper.VideoInfo
 import java.io.File
 import java.io.IOException
+import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -23,22 +27,51 @@ import java.util.concurrent.ConcurrentHashMap
 
 data class DownloadedMedia(val uri: Uri, val fileName: String)
 
+internal fun canonicalizeYouTubeUrl(raw: String): String {
+  val uri = runCatching { URI(raw.trim()) }.getOrNull()
+    ?: throw IllegalArgumentException("Enter a valid YouTube video or Shorts URL.")
+  require(uri.scheme?.lowercase() in setOf("http", "https")) {
+    "Enter a valid YouTube video or Shorts URL."
+  }
+  val host = uri.host?.lowercase()?.removePrefix("www.")
+    ?: throw IllegalArgumentException("Enter a valid YouTube video or Shorts URL.")
+  val segments = uri.path.orEmpty().split('/').filter(String::isNotBlank)
+  fun queryValue(name: String): String? = uri.rawQuery.orEmpty().split('&').firstNotNullOfOrNull { pair ->
+    val parts = pair.split('=', limit = 2)
+    val key = URLDecoder.decode(parts[0], StandardCharsets.UTF_8.name())
+    if (key == name && parts.size == 2) URLDecoder.decode(parts[1], StandardCharsets.UTF_8.name()) else null
+  }
+  val videoId = when (host) {
+    "youtu.be" -> segments.firstOrNull()
+    "youtube.com", "m.youtube.com", "music.youtube.com" -> when (segments.firstOrNull()) {
+      "watch" -> queryValue("v")
+      "shorts", "embed", "live", "v" -> segments.getOrNull(1)
+      else -> null
+    }
+    else -> null
+  }
+  require(videoId?.matches(Regex("[A-Za-z0-9_-]{11}")) == true) {
+    "Enter a valid YouTube video or Shorts URL."
+  }
+  return "https://www.youtube.com/watch?v=$videoId"
+}
+
 object YoutubeDlEngine {
   private val initializationMutex = Mutex()
   private val operationMutex = Mutex()
   @Volatile private var initialized = false
   private val videoInfoCache = ConcurrentHashMap<String, VideoInfo>()
 
-  private fun cacheKey(url: String): String = Regex("(?:v=|youtu\\.be/|shorts/|embed/|live/)([A-Za-z0-9_-]{11})")
-    .find(url)?.groupValues?.get(1) ?: url.trim()
+  private fun cacheKey(url: String): String = canonicalizeYouTubeUrl(url).substringAfter("v=")
 
   private val activeFfmpegProcesses = ConcurrentHashMap<String, Process>()
 
   private fun addFastExtractionOptions(request: YoutubeDLRequest): YoutubeDLRequest = request
     .addOption("--no-playlist")
     .addOption("--no-warnings")
-    .addOption("--geo-bypass")
-    .addOption("--socket-timeout", "20")
+    .addOption("--no-check-formats")
+    .addOption("--socket-timeout", "8")
+    .addOption("--extractor-args", "youtube:player_client=android")
 
   suspend fun initialize(context: Context) = withContext(Dispatchers.IO) {
     initializationMutex.withLock {
@@ -63,43 +96,50 @@ object YoutubeDlEngine {
 
   suspend fun getInfo(context: Context, url: String): VideoInfo = withContext(Dispatchers.IO) {
     initialize(context)
-    val key = cacheKey(url)
-    videoInfoCache[key]?.let { return@withContext it }
-    videoInfoCache[key] ?: addFastExtractionOptions(YoutubeDLRequest(url))
-      .addOption("--skip-download")
-      .addOption("--no-check-formats")
-      .let { YoutubeDL.getInstance().getInfo(it) }
-      .also { videoInfoCache[key] = it }
+    val canonicalUrl = canonicalizeYouTubeUrl(url)
+    val key = cacheKey(canonicalUrl)
+    operationMutex.withLock {
+      videoInfoCache[key] ?: run {
+        val request = addFastExtractionOptions(YoutubeDLRequest(canonicalUrl))
+          .addOption("--skip-download")
+        val info = runInterruptible { YoutubeDL.getInstance().getInfo(request) }
+        if (videoInfoCache.size >= 32) videoInfoCache.clear()
+        videoInfoCache[key] = info
+        info
+      }
+    }
   }
 
-  fun formatsFor(info: VideoInfo): List<DownloadFormat> {
+  fun formatsFor(info: VideoInfo, clipDurationSeconds: Int? = null): List<DownloadFormat> {
     val formats = info.formats.orEmpty().filter { !it.formatId.isNullOrBlank() }
     val audio = formats
-      .filter { it.vcodec == "none" && it.acodec != "none" }
+      .filter { it.vcodec == "none" && it.acodec != "none" && it.ext == "m4a" }
       .maxByOrNull { it.abr.takeIf { rate -> rate > 0 } ?: it.tbr }
-    val duration = info.duration.coerceAtLeast(0)
+    val sourceDuration = info.duration.coerceAtLeast(0)
+    val estimateDuration = clipDurationSeconds?.takeIf { it > 0 && sourceDuration > 0 }
+      ?: sourceDuration
+    val supportedHeights = setOf(1080, 720, 480, 360)
 
     val videoOptions = formats
-      .filter { it.height > 0 && it.vcodec != "none" && it.ext == "mp4" }
+      .filter { it.height in supportedHeights && it.vcodec != "none" && it.ext == "mp4" }
       .groupBy { it.height }
       .mapNotNull { (height, variants) ->
         val chosen = variants.maxWithOrNull(
-          compareBy<VideoFormat> { if (it.ext == "mp4") 1 else 0 }
-            .thenBy { it.tbr }
-            .thenBy { it.fps },
+          compareBy<VideoFormat> { if (it.acodec == "none") 1 else 0 }
+            .thenBy { it.tbr }.thenBy { it.fps },
         ) ?: return@mapNotNull null
         val id = chosen.formatId ?: return@mapNotNull null
         val hasAudio = !chosen.acodec.isNullOrBlank() && chosen.acodec != "none"
-        val selector = "bestvideo[ext=mp4][height<=$height]+bestaudio[ext=m4a]/best[ext=mp4][height<=$height]/best[ext=mp4]/best"
-        val size = estimatedBytes(chosen, duration) +
-          if (hasAudio) 0L else audio?.let { estimatedBytes(it, duration) } ?: 0L
-        val resolution = when {
-          height >= 4320 -> "${height}p 8K"
-          height >= 2160 -> "${height}p 4K"
-          height >= 1440 -> "${height}p 2K"
-          height >= 1080 -> "${height}p FHD"
-          height >= 720 -> "${height}p HD"
-          else -> "${height}p"
+        val selector = "bestvideo[ext=mp4][height<=$height]+bestaudio[ext=m4a]/best[ext=mp4][height<=$height]/best[height<=$height]"
+        val videoSize = estimatedBytes(chosen, estimateDuration, sourceDuration)
+        val audioSize = if (hasAudio) 0L else audio?.let {
+          estimatedBytes(it, estimateDuration, sourceDuration)
+        } ?: 0L
+        val resolution = when (height) {
+          1080 -> "1080p FHD"
+          720 -> "720p HD"
+          480 -> "480p SD"
+          else -> "360p"
         }
         DownloadFormat(
           id = id,
@@ -107,8 +147,8 @@ object YoutubeDlEngine {
           label = resolution,
           spec = listOfNotNull(chosen.ext?.uppercase(), chosen.formatNote, chosen.fps.takeIf { it > 0 }?.let { "$it fps" })
             .joinToString(" • ").ifBlank { "Video" },
-          estimatedSize = sizeLabel(size),
-          bitrateLabel = chosen.tbr.takeIf { it > 0 }?.let { "${it} kbps" } ?: "Bitrate varies",
+          estimatedSize = sizeLabel(videoSize + audioSize),
+          bitrateLabel = chosen.tbr.takeIf { it > 0 }?.let { "$it kbps" } ?: "Bitrate varies",
           isAudioOnly = false,
         )
       }
@@ -116,12 +156,12 @@ object YoutubeDlEngine {
 
     val audioOption = audio?.let {
       val id = it.formatId ?: return@let null
-      val size = estimatedBytes(it, duration)
+      val size = estimatedBytes(it, estimateDuration, sourceDuration)
       DownloadFormat(
         id = id,
-        selector = id,
-        label = "Audio M4A",
-        spec = it.ext?.uppercase() ?: "Audio",
+        selector = "bestaudio[ext=m4a]",
+        label = "M4A Audio",
+        spec = "M4A",
         estimatedSize = sizeLabel(size),
         bitrateLabel = it.abr.takeIf { rate -> rate > 0 }?.let { rate -> "$rate kbps" } ?: "Audio",
         isAudioOnly = true,
@@ -133,11 +173,21 @@ object YoutubeDlEngine {
   private fun DownloadFormat.heightValue(): Int =
     Regex("^(\\d+)p").find(label)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
 
-  private fun estimatedBytes(format: VideoFormat, duration: Int): Long {
-    if (format.fileSize > 0) return format.fileSize
-    if (format.fileSizeApproximate > 0) return format.fileSizeApproximate
-    val bitrate = (format.tbr.takeIf { it > 0 } ?: format.abr).toLong()
-    return if (bitrate > 0 && duration > 0) bitrate * 1000L * duration / 8L else 0L
+  private fun estimatedBytes(format: VideoFormat, duration: Int, sourceDuration: Int): Long {
+    val knownSize = when {
+      format.fileSize > 0 -> format.fileSize
+      format.fileSizeApproximate > 0 -> format.fileSizeApproximate
+      else -> 0L
+    }
+    val bytes = if (knownSize > 0L) {
+      if (duration > 0 && sourceDuration > duration) {
+        (knownSize.toDouble() * duration.toDouble() / sourceDuration.toDouble()).toLong()
+      } else knownSize.toDouble()
+    } else {
+      val bitrate = (format.tbr.takeIf { it > 0 } ?: format.abr).toDouble()
+      if (bitrate > 0 && duration > 0) bitrate * 1000.0 * duration / 8.0 else 0.0
+    }
+    return bytes.coerceAtMost(Long.MAX_VALUE.toDouble()).toLong().coerceAtLeast(0L)
   }
 
   private fun sizeLabel(bytes: Long): String {
@@ -156,6 +206,7 @@ object YoutubeDlEngine {
     onProgress: (Float, Long, String) -> Unit,
   ): DownloadedMedia = withContext(Dispatchers.IO) {
     initialize(context)
+    val canonicalUrl = canonicalizeYouTubeUrl(url)
     operationMutex.withLock {
       val workDir = File(context.cacheDir, "klyro-youtube/$processId")
       if (!workDir.mkdirs() && !workDir.isDirectory) {
@@ -166,7 +217,7 @@ object YoutubeDlEngine {
         val hasClipRange = startTimestamp.isNotBlank() && endTimestamp.isNotBlank()
         val downloaded = if (hasClipRange) {
           try {
-            executeDownload(url, format, workDir, processId, startTimestamp, endTimestamp, onProgress)
+            executeDownload(canonicalUrl, format, workDir, processId, startTimestamp, endTimestamp, onProgress)
           } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
           } catch (cancelled: YoutubeDL.CanceledException) {
@@ -177,7 +228,7 @@ object YoutubeDlEngine {
           } catch (sectionError: Exception) {
             workDir.listFiles()?.forEach { it.deleteRecursively() }
             onProgress(0f, 0L, "Section clipping failed; downloading the full file for local trimming…")
-            val fullFile = executeDownload(url, format, workDir, processId, "", "", onProgress)
+            val fullFile = executeDownload(canonicalUrl, format, workDir, processId, "", "", onProgress)
             trimWithBundledFfmpeg(
               context = context.applicationContext,
               source = fullFile,
@@ -189,14 +240,14 @@ object YoutubeDlEngine {
             )
           }
         } else {
-          executeDownload(url, format, workDir, processId, "", "", onProgress)
+          executeDownload(canonicalUrl, format, workDir, processId, "", "", onProgress)
         }
 
         val uri = publishOutput(context.applicationContext, downloaded, format.isAudioOnly)
         DownloadedMedia(uri, downloaded.name)
       } finally {
         activeFfmpegProcesses.remove(processId)?.let { process ->
-          if (isProcessAlive(process)) process.destroy()
+          if (isProcessAlive(process)) process.destroyForcibly()
         }
         workDir.deleteRecursively()
       }
@@ -214,10 +265,11 @@ object YoutubeDlEngine {
   ): File {
     val maxHeight = format.heightValue()
     val selector = when {
-      format.isAudioOnly -> "bestaudio[ext=m4a]/bestaudio"
-      maxHeight > 0 -> "bestvideo[ext=mp4][height<=$maxHeight]+bestaudio[ext=m4a]/best[ext=mp4][height<=$maxHeight]/best[ext=mp4]/best"
+      format.isAudioOnly -> "bestaudio[ext=m4a]"
+      maxHeight in setOf(1080, 720, 480, 360) ->
+        "bestvideo[ext=mp4][height<=$maxHeight]+bestaudio[ext=m4a]/best[ext=mp4][height<=$maxHeight]/best[height<=$maxHeight]"
       format.selector.isNotBlank() -> format.selector
-      else -> "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
+      else -> throw IOException("Choose a supported video quality before downloading.")
     }
     val request = addFastExtractionOptions(YoutubeDLRequest(url))
       .addOption("--concurrent-fragments", "6")
@@ -308,7 +360,7 @@ object YoutubeDlEngine {
       }
       return trimmed
     } catch (interrupted: InterruptedException) {
-      process.destroy()
+      process.destroyForcibly()
       Thread.currentThread().interrupt()
       throw kotlinx.coroutines.CancellationException("Clip trimming was cancelled.")
     } finally {
@@ -355,6 +407,9 @@ object YoutubeDlEngine {
         put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
         put(MediaStore.MediaColumns.IS_PENDING, 1)
       }
+      if (!source.isFile || source.length() <= 0L) {
+        throw IOException("The downloaded media file is empty or missing.")
+      }
       val uri = resolver.insert(collection, values)
         ?: throw IOException("Android could not create the public KLYRO media file.")
       try {
@@ -362,21 +417,15 @@ object YoutubeDlEngine {
           source.inputStream().use { input -> input.copyTo(output) }
         } ?: throw IOException("Could not open the public media file.")
         val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-        resolver.update(uri, ready, null, null)
-        val path = runCatching {
-          resolver.query(
-            uri,
-            arrayOf(MediaStore.MediaColumns.DATA),
-            null,
-            null,
-            null,
-          )?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) else null
-          }
-        }.getOrNull()
-        if (!path.isNullOrBlank()) {
-          MediaScannerConnection.scanFile(context, arrayOf(path), arrayOf(mimeType), null)
+        check(resolver.update(uri, ready, null, null) == 1) {
+          "Android could not publish the downloaded media file."
         }
+        val publishedSize = resolver.query(
+          uri, arrayOf(MediaStore.MediaColumns.SIZE), null, null, null,
+        )?.use { cursor ->
+          if (cursor.moveToFirst()) cursor.getLong(0) else 0L
+        } ?: 0L
+        check(publishedSize > 0L) { "The published media file could not be verified." }
         return uri
       } catch (error: Exception) {
         resolver.delete(uri, null, null)
@@ -384,15 +433,21 @@ object YoutubeDlEngine {
       }
     }
 
-    val base = context.getExternalFilesDir(
+    if (context.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+      throw IOException("Storage permission is required to save media to the public KLYRO folder on Android 9 and below.")
+    }
+    val publicFolder = Environment.getExternalStoragePublicDirectory(
       if (audioOnly) Environment.DIRECTORY_DOWNLOADS else Environment.DIRECTORY_MOVIES,
-    ) ?: context.filesDir
-    val folder = File(base, "KLYRO")
+    )
+    val folder = File(publicFolder, "KLYRO")
     if (!folder.exists() && !folder.mkdirs()) {
-      throw IOException("Could not create the KLYRO output folder.")
+      throw IOException("Could not create the public KLYRO output folder.")
     }
     val destination = File(folder, displayName)
     source.copyTo(destination, overwrite = true)
+    check(destination.isFile && destination.length() > 0L) {
+      "The downloaded media file could not be verified after saving."
+    }
     MediaScannerConnection.scanFile(context, arrayOf(destination.absolutePath), arrayOf(mimeType), null)
     return Uri.fromFile(destination)
   }

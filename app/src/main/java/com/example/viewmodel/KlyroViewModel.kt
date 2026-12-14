@@ -142,6 +142,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
       } catch (_: SecurityException) {
         _recentProjects.value = emptyList()
         return@launch
+      } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
       } catch (_: Exception) { }
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && found.isEmpty()) {
         val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "KLYRO")
@@ -166,7 +168,13 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
               val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
               val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
               Triple(duration, width, height)
-            } catch (_: Exception) { Triple(0, 0, 0) } finally { retriever.release() }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+              throw cancelled
+            } catch (_: Exception) {
+              Triple(0, 0, 0)
+            } finally {
+              retriever.release()
+            }
             val ratio = when {
               metadata.second == 0 || metadata.third == 0 -> AspectRatioOption.ORIGINAL
               metadata.second == metadata.third -> AspectRatioOption.SQUARE_1_1
@@ -186,6 +194,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   override fun onCleared() {
+    activeDownloaderProcessId?.let(YoutubeDlEngine::cancel)
+    activeDownloaderProcessId = null
     recentDownloadsObserver?.let { getApplication<Application>().contentResolver.unregisterContentObserver(it) }
     RecentDownloadsRefresh.refresh = null
     super.onCleared()
@@ -236,7 +246,13 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         _downloaderState.update { it.copy(title = cached.first, previewChannel = cached.second) }
       } else {
         previewJob = viewModelScope.launch(Dispatchers.IO) {
-          val preview = runCatching { fetchOEmbed(url) }.getOrNull() ?: return@launch
+          val preview = try {
+            fetchOEmbed(url)
+          } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+          } catch (_: Exception) {
+            null
+          } ?: return@launch
           previewCache[videoId] = preview
           _downloaderState.update { current ->
             if (current.videoId == videoId) current.copy(title = preview.first, previewChannel = preview.second) else current
@@ -314,7 +330,10 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
       }
       try {
         val info = YoutubeDlEngine.getInfo(getApplication<Application>(), url)
-        val formats = YoutubeDlEngine.formatsFor(info)
+        val clipStart = SampleKlyroCatalog.parseTimestampToSeconds(_downloaderState.value.startTimestamp)
+        val clipEnd = SampleKlyroCatalog.parseTimestampToSeconds(_downloaderState.value.endTimestamp)
+        val clipDuration = if (clipStart != null && clipEnd != null && clipEnd > clipStart) clipEnd - clipStart else null
+        val formats = YoutubeDlEngine.formatsFor(info, clipDuration)
         if (formats.isEmpty()) {
           _downloaderState.update {
             it.copy(
@@ -326,15 +345,17 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
           return@launch
         }
         val duration = info.duration.coerceAtLeast(0)
-        val useLastQuality = studioSettings.value.downloadQuality == "Last selected"
-        val lastQuality = studioSettings.value.lastSelectedQuality
-        val requestedHeight = if (useLastQuality) lastQuality.filter(Char::isDigit).toIntOrNull() else null
-        val preferAudio = useLastQuality && lastQuality.contains("M4A", ignoreCase = true)
+        val qualityPreference = studioSettings.value.downloadQuality
+        val requestedQuality = if (qualityPreference == "Last selected") {
+          studioSettings.value.lastSelectedQuality
+        } else qualityPreference
+        val requestedHeight = requestedQuality.filter(Char::isDigit).toIntOrNull() ?: 720
+        val preferAudio = requestedQuality.contains("M4A", ignoreCase = true)
         val preferred = when {
           preferAudio -> formats.firstOrNull { it.isAudioOnly }
-          requestedHeight == null -> formats.firstOrNull { !it.isAudioOnly }
-          else -> formats.filter { !it.isAudioOnly && (Regex("^(\\d+)p").find(it.label)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0) <= requestedHeight }
-            .maxByOrNull { Regex("^(\\d+)p").find(it.label)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0 }
+          else -> formats.filter { !it.isAudioOnly &&
+            (Regex("^(\\d+)p").find(it.label)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0) <= requestedHeight
+          }.maxByOrNull { Regex("^(\\d+)p").find(it.label)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0 }
         }
         _downloaderState.update {
           it.copy(
@@ -367,22 +388,21 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   fun startDownloaderDownload() {
     val current = _downloaderState.value
     val url = current.urlInput.trim()
-    val useLastQuality = studioSettings.value.downloadQuality == "Last selected"
-    val lastQuality = studioSettings.value.lastSelectedQuality
-    val requestedHeight = if (useLastQuality) lastQuality.filter(Char::isDigit).toIntOrNull() else null
-    val preferAudio = useLastQuality && lastQuality.contains("M4A", ignoreCase = true)
-    val fallbackSelector = when {
-      preferAudio -> "bestaudio[ext=m4a]/bestaudio"
-      requestedHeight != null -> "bestvideo[ext=mp4][height<=$requestedHeight]+bestaudio[ext=m4a]/best[ext=mp4][height<=$requestedHeight]/best[ext=mp4]/best"
-      else -> "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
-    }
+    val qualityPreference = studioSettings.value.downloadQuality
+    val requestedQuality = if (qualityPreference == "Last selected") {
+      studioSettings.value.lastSelectedQuality
+    } else qualityPreference
+    val requestedHeight = requestedQuality.filter(Char::isDigit).toIntOrNull() ?: 720
+    val preferAudio = requestedQuality.contains("M4A", ignoreCase = true)
+    val fallbackSelector = if (preferAudio) "bestaudio[ext=m4a]" else
+      "bestvideo[ext=mp4][height<=$requestedHeight]+bestaudio[ext=m4a]/best[ext=mp4][height<=$requestedHeight]/best[height<=$requestedHeight]"
     val format = current.selectedFormat ?: DownloadFormat(
-      id = "instant-best",
+      id = "default-$requestedHeight",
       selector = fallbackSelector,
-      label = if (useLastQuality) lastQuality.ifBlank { "Best available" } else "Best available",
-      spec = "Automatic MP4",
-      estimatedSize = "Size varies",
-      bitrateLabel = "Auto",
+      label = if (preferAudio) "M4A Audio" else "${requestedHeight}p",
+      spec = if (preferAudio) "M4A" else "MP4",
+      estimatedSize = "Fetch qualities for an estimate",
+      bitrateLabel = "Capped at ${if (preferAudio) "audio" else "${requestedHeight}p"}",
       isAudioOnly = preferAudio,
     )
     if (_downloaderState.value.status == TaskProgressStatus.RUNNING) return
@@ -543,9 +563,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
 
   fun cancelDownloaderDownload() {
     val processId = activeDownloaderProcessId
-    if (processId != null) {
-      viewModelScope.launch(Dispatchers.IO) { YoutubeDlEngine.cancel(processId) }
-    }
+    if (processId != null) YoutubeDlEngine.cancel(processId)
     downloaderJob?.cancel()
     activeDownloaderProcessId = null
     _downloaderState.update {
@@ -669,6 +687,8 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
             trimEndSeconds = duration.toFloat(),
           )
         }
+      } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
       } catch (_: Exception) {
         // The selected URI remains available; export reports the source error.
       } finally {

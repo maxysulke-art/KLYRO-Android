@@ -15,7 +15,7 @@ private val Context.appearanceDataStore: DataStore<Preferences> by preferencesDa
 data class AppearancePreferences(val colorModeId: String = "DARK")
 
 data class SettingsPreferences(
-  val downloadQuality: String = "Best available",
+  val downloadQuality: String = "720p",
   val lastSelectedQuality: String = "",
   val defaultMute: Boolean = false,
   val editorAspectRatio: String = "9:16",
@@ -31,7 +31,7 @@ class AppearanceDataStore(context: Context) {
 
   val settings: Flow<SettingsPreferences> = dataStore.data.map { values ->
     SettingsPreferences(
-      downloadQuality = values[QUALITY] ?: "Best available",
+      downloadQuality = values[QUALITY]?.let { if (it == "Best available") "720p" else it } ?: "720p",
       lastSelectedQuality = values[LAST_QUALITY] ?: "",
       defaultMute = values[DEFAULT_MUTE] ?: false,
       editorAspectRatio = values[EDITOR_RATIO] ?: "9:16",

@@ -260,7 +260,7 @@ private fun RecentProjectCard(project: RecentProject, onEdit: () -> Unit) {
   val uri = Uri.parse(project.id)
   val thumbnail by produceState<Bitmap?>(null, project.id) {
     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-      runCatching {
+      try {
         if (android.os.Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(uri, Size(480, 270), null)
         else MediaMetadataRetriever().let { retriever ->
           try {
@@ -268,7 +268,11 @@ private fun RecentProjectCard(project: RecentProject, onEdit: () -> Unit) {
             retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
           } finally { retriever.release() }
         }
-      }.getOrNull()
+      } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+      } catch (_: Exception) {
+        null
+      }
     }
   }
   KlyroBentoCard(contentPadding = PaddingValues(12.dp)) {

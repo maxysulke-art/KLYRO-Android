@@ -127,6 +127,7 @@ class Media3VideoEditorEngine(context: Context) {
     } catch (error: Throwable) {
       if (error is kotlinx.coroutines.CancellationException) {
         transformer.cancel()
+        throw error
       }
       throw (error.cause ?: error)
     } finally {
@@ -147,6 +148,9 @@ class Media3VideoEditorEngine(context: Context) {
   }
 
   private fun publishToMoviesKlyro(source: File, displayName: String): VideoExportResult {
+    if (!source.isFile || source.length() <= 0L) {
+      throw IOException("The rendered video is empty or missing.")
+    }
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
       if (appContext.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
         throw IOException("Storage permission is required to save videos to Movies/KLYRO on Android 9 and below.")
@@ -157,16 +161,24 @@ class Media3VideoEditorEngine(context: Context) {
         throw IOException("Could not create the public Movies/KLYRO folder.")
       }
       val destination = File(destinationDir, displayName)
-      source.inputStream().use { input ->
-        destination.outputStream().use { output -> input.copyTo(output) }
+      try {
+        source.inputStream().use { input ->
+          destination.outputStream().use { output -> input.copyTo(output) }
+        }
+        check(destination.isFile && destination.length() > 0L) {
+          "The exported video could not be verified after saving."
+        }
+        MediaScannerConnection.scanFile(
+          appContext,
+          arrayOf(destination.absolutePath),
+          arrayOf("video/mp4"),
+          null,
+        )
+        return VideoExportResult(Uri.fromFile(destination), displayName)
+      } catch (error: Throwable) {
+        destination.delete()
+        throw error
       }
-      MediaScannerConnection.scanFile(
-        appContext,
-        arrayOf(destination.absolutePath),
-        arrayOf("video/mp4"),
-        null,
-      )
-      return VideoExportResult(Uri.fromFile(destination), displayName)
     }
     val values = ContentValues().apply {
       put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
@@ -189,6 +201,14 @@ class Media3VideoEditorEngine(context: Context) {
       }
       check(resolver.update(uri, completed, null, null) == 1) {
         "MediaStore could not publish the output video."
+      }
+      val publishedSize = resolver.query(
+        uri, arrayOf(MediaStore.Video.Media.SIZE), null, null, null,
+      )?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getLong(0) else 0L
+      } ?: 0L
+      check(publishedSize > 0L) {
+        "MediaStore could not verify the published output video."
       }
       return VideoExportResult(uri, displayName)
     } catch (error: Throwable) {

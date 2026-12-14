@@ -87,8 +87,8 @@ fun DownloaderScreen(
   val context = LocalContext.current
   val thumbnail by androidx.compose.runtime.produceState<Bitmap?>(null, state.thumbnailUrl) {
     value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-      runCatching {
-        val imageUrl = state.thumbnailUrl ?: return@runCatching null
+      try {
+        val imageUrl = state.thumbnailUrl ?: return@withContext null
         val connection = URL(imageUrl).openConnection() as HttpURLConnection
         try {
           connection.connectTimeout = 350
@@ -97,7 +97,11 @@ fun DownloaderScreen(
         } finally {
           connection.disconnect()
         }
-      }.getOrNull()
+      } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+      } catch (_: Exception) {
+        null
+      }
     }
   }
 
@@ -176,50 +180,71 @@ fun DownloaderScreen(
         }
       }
 
-      KlyroCard {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          Icon(Icons.Rounded.HighQuality, contentDescription = null, tint = spec.accent)
-          Text("Video Quality", style = MaterialTheme.typography.titleMedium)
-        }
-        val videoFormats = state.formats.filter { !it.isAudioOnly }
-          .distinctBy { it.label.substringBefore("p").takeWhile(Char::isDigit) }
-          .take(3)
-        val best = videoFormats.firstOrNull()
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(5.dp),
-          verticalAlignment = Alignment.CenterVertically,
+      Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = spec.elevatedSurface,
+        contentColor = spec.textPrimary,
+        border = BorderStroke(1.dp, OrionMint.copy(alpha = .58f)),
+        shadowElevation = 7.dp,
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(16.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          ResolutionPill(
-            "Best",
-            selected = state.selectedFormat == null || state.selectedFormat == best,
-            enabled = best != null && state.status != TaskProgressStatus.RUNNING,
-            modifier = Modifier.weight(1f),
-          ) { best?.let(onSelectFormat) }
-          repeat(3) { index ->
-            val format = videoFormats.getOrNull(index)
-            ResolutionPill(
-              format?.label?.substringBefore(" ") ?: "—",
-              selected = format != null && state.selectedFormat == format,
-              enabled = format != null && state.status != TaskProgressStatus.RUNNING,
-              modifier = Modifier.weight(1f),
-            ) { format?.let(onSelectFormat) }
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Rounded.HighQuality, contentDescription = null, tint = OrionMint)
+            Column(Modifier.weight(1f)) {
+              Text("Video Quality", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+              Text("Choose a resolution and see its estimated size", style = MaterialTheme.typography.bodySmall, color = spec.textSecondary)
+            }
           }
-          val audio = state.formats.firstOrNull { it.isAudioOnly }
-          ResolutionPill(
-            "M4A",
-            selected = audio != null && state.selectedFormat == audio,
-            enabled = audio != null && state.status != TaskProgressStatus.RUNNING,
-            modifier = Modifier.weight(1f),
-          ) { audio?.let(onSelectFormat) }
+          if (state.formats.isEmpty()) {
+            Text(
+              "Default download is capped at 720p. Fetch qualities to view available resolutions and estimated sizes.",
+              style = MaterialTheme.typography.bodyMedium,
+              color = spec.textSecondary,
+            )
+          } else {
+            state.formats.forEach { format ->
+              val selected = state.selectedFormat == format
+              val title = when {
+                format.isAudioOnly -> "M4A Audio"
+                format.label.startsWith("1080p") -> "1080p FHD"
+                format.label.startsWith("720p") -> "720p HD"
+                format.label.startsWith("480p") -> "480p SD"
+                format.label.startsWith("360p") -> "360p"
+                else -> format.label
+              }
+              Surface(
+                onClick = { onSelectFormat(format) },
+                enabled = state.status != TaskProgressStatus.RUNNING,
+                shape = RoundedCornerShape(16.dp),
+                color = if (selected) OrionMint else OrionPill,
+                contentColor = if (selected) OrionInk else spec.textPrimary,
+                border = BorderStroke(
+                  if (selected) 1.8.dp else 1.dp,
+                  if (selected) OrionMint else Color(0xFF303946),
+                ),
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                  Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (selected) OrionInk else spec.textPrimary)
+                    Text("Estimated size • ${format.estimatedSize}", style = MaterialTheme.typography.bodySmall, color = if (selected) OrionInk.copy(alpha = .78f) else OrionMuted)
+                  }
+                  if (selected) {
+                    Text("SELECTED", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = OrionInk)
+                  }
+                }
+              }
+            }
+          }
         }
-        Text(
-          state.selectedFormat?.let { "${it.label} • ${it.estimatedSize}" }
-            ?: if (state.formats.isEmpty()) "Instant download uses your Default Quality setting. Fetch formats to choose a specific resolution."
-            else "${state.formats.size} real formats found",
-          style = MaterialTheme.typography.bodySmall,
-          color = spec.textSecondary,
-        )
       }
 
       KlyroCard {
@@ -370,38 +395,6 @@ private fun DownloaderActionPill(
     ) {
       Icon(icon, contentDescription = null, modifier = Modifier.padding(end = 7.dp))
       Text(text, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-    }
-  }
-}
-
-@Composable
-private fun ResolutionPill(
-  label: String,
-  selected: Boolean,
-  enabled: Boolean,
-  modifier: Modifier = Modifier,
-  onClick: () -> Unit,
-) {
-  Surface(
-    onClick = onClick,
-    enabled = enabled,
-    shape = CircleShape,
-    color = if (selected) OrionMint else OrionPill,
-    border = BorderStroke(
-      if (selected) 1.5.dp else 1.dp,
-      if (selected) Color(0xFFB7F4C9) else Color(0xFF303946),
-    ),
-    modifier = modifier.height(36.dp),
-  ) {
-    Box(contentAlignment = Alignment.Center) {
-      Text(
-        label,
-        color = if (selected) OrionInk else OrionMuted,
-        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
-        style = MaterialTheme.typography.labelMedium,
-        maxLines = 1,
-        softWrap = false,
-      )
     }
   }
 }

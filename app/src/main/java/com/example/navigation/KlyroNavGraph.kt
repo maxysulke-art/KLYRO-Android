@@ -5,8 +5,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Home
@@ -17,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -79,9 +82,11 @@ fun KlyroNavGraph(
   }
   Scaffold(
     modifier = modifier,
+    containerColor = Color.Transparent,
     contentWindowInsets = WindowInsets(0, 0, 0, 0),
     bottomBar = {
       KlyroFloatingNavBar(
+        modifier = Modifier.fillMaxWidth().background(Color.Transparent),
         selectedTab = selectedTab,
         onTabSelected = { tab ->
           val route = when (tab) {

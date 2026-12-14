@@ -102,7 +102,7 @@ fun SettingsHubScreen(
         Choice(
           label = "Default Quality",
           selected = prefs.downloadQuality,
-          options = listOf("Best available", "Last selected"),
+          options = listOf("1080p", "720p", "480p", "360p", "M4A", "Last selected"),
           onSelect = { setString("quality", it) },
         )
         Text(

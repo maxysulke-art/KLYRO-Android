@@ -128,6 +128,8 @@ fun LocalVideoEditorScreen(
       try {
         retriever.setDataSource(context, Uri.parse(uriString))
         retriever.getFrameAtTime(state.playheadSeconds.toLong() * 1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+      } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
       } catch (_: Exception) {
         null
       } finally {
