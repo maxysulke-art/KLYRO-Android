@@ -274,6 +274,7 @@ fun KlyroActionButton(
   icon: ImageVector? = null,
   enabled: Boolean = true,
 ) {
+  val spec = LocalKlyroThemeSpec.current
   Row(
     modifier = modifier.fillMaxWidth().height(54.dp).clip(CircleShape)
       .background(if (enabled) Brush.verticalGradient(listOf(spec.accent.copy(alpha = .95f), spec.accentVariant)) else Brush.verticalGradient(listOf(Color(0xFF3A3D45), Color(0xFF242830))))

@@ -13,4 +13,4 @@ enum class KlyroAccentTheme(
   ROYAL_VIOLET("Royal Violet", Color(0xFFA78BFA), Color(0xFF8B5CF6), Color(0xFF120726)),
   CRIMSON_CORAL("Crimson Coral", Color(0xFFFB7185), Color(0xFFF43F5E), Color(0xFF1F050B)),
   SOLAR_AMBER("Solar Amber", Color(0xFFFBBF24), Color(0xFFF59E0B), Color(0xFF1C1202)),
-)
+}
