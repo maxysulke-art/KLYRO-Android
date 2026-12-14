@@ -41,7 +41,6 @@ import com.example.model.TaskProgressStatus
 import com.example.model.DownloadFormat
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -90,7 +89,6 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   private var downloaderJob: Job? = null
   private var previewJob: Job? = null
   private val previewCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
-  private var playbackJob: Job? = null
   private var exportJob: Job? = null
 
   private var recentDownloadsObserver: ContentObserver? = null
@@ -592,6 +590,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         trimStartSeconds = 0f,
         trimEndSeconds = duration.toFloat(),
         playheadSeconds = 0f,
+        isPlaying = false,
         aspectRatio = defaultEditorAspectRatio(),
       )
     }
@@ -627,7 +626,6 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   // --- Local Video Editor ---
 
   fun openProjectInEditor(project: RecentProject) {
-    playbackJob?.cancel()
     val duration = project.durationSeconds.coerceAtLeast(1)
     _editorState.update {
       LocalEditorState(
@@ -639,6 +637,7 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
         trimStartSeconds = 0f,
         trimEndSeconds = duration.toFloat(),
         playheadSeconds = 0f,
+        isPlaying = false,
         aspectRatio = project.aspectRatio,
       )
     }
@@ -646,7 +645,6 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun onDeviceVideoPicked(uriString: String, displayName: String?) {
-    playbackJob?.cancel()
     val safeName = displayName?.ifBlank { null } ?: "Device_Clip_${uriString.takeLast(6)}.mp4"
     _editorState.update {
       LocalEditorState(
@@ -687,24 +685,14 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun toggleEditorPlayback() {
-    val currentlyPlaying = _editorState.value.isPlaying
-    if (currentlyPlaying) {
-      playbackJob?.cancel()
-      _editorState.update { it.copy(isPlaying = false) }
-    } else {
-      _editorState.update { it.copy(isPlaying = true) }
-      playbackJob?.cancel()
-      playbackJob =
-        viewModelScope.launch {
-          while (true) {
-            delay(100L)
-            _editorState.update { state ->
-              val next = state.playheadSeconds + 0.1f
-              val wrapped = if (next >= state.trimEndSeconds) state.trimStartSeconds else next
-              state.copy(playheadSeconds = wrapped)
-            }
-          }
-        }
+    _editorState.update { it.copy(isPlaying = !it.isPlaying) }
+  }
+
+  fun updateEditorPlayhead(positionMs: Long) {
+    val positionSeconds = positionMs.coerceAtLeast(0L) / 1000f
+    _editorState.update { current ->
+      if (current.pickedVideoUri.isNullOrBlank()) current
+      else current.copy(playheadSeconds = positionSeconds)
     }
   }
 
@@ -750,7 +738,6 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
 
   @OptIn(UnstableApi::class)
   fun prepareExportFromEditor() {
-    playbackJob?.cancel()
     _editorState.update { it.copy(isPlaying = false) }
     startExport()
   }
