@@ -181,7 +181,7 @@ object YoutubeDlEngine {
     }
     val bytes = if (knownSize > 0L) {
       if (duration > 0 && sourceDuration > duration) {
-        (knownSize.toDouble() * duration.toDouble() / sourceDuration.toDouble()).toLong()
+        knownSize.toDouble() * duration.toDouble() / sourceDuration.toDouble()
       } else knownSize.toDouble()
     } else {
       val bitrate = (format.tbr.takeIf { it > 0 } ?: format.abr).toDouble()
