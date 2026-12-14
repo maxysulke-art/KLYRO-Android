@@ -42,6 +42,7 @@ import com.example.ui.settings.SettingsHubScreen
 import com.example.ui.settings.SettingsDetailScreen
 import com.example.ui.settings.SettingsPage
 import com.example.ui.theme.KlyroColorMode
+import com.example.ui.theme.KlyroAccentTheme
 import com.example.viewmodel.KlyroViewModel
 import kotlinx.coroutines.launch
 
@@ -63,6 +64,8 @@ fun KlyroNavGraph(
   viewModel: KlyroViewModel = viewModel(),
   appearanceMode: KlyroColorMode = KlyroColorMode.DARK,
   onAppearanceModeChange: (KlyroColorMode) -> Unit = {},
+  accentTheme: KlyroAccentTheme = KlyroAccentTheme.ELECTRIC_CYAN,
+  onAccentThemeChange: (KlyroAccentTheme) -> Unit = {},
 ) {
   val context = LocalContext.current
   val store = androidx.compose.runtime.remember(context) { AppearanceDataStore(context) }
@@ -104,7 +107,7 @@ fun KlyroNavGraph(
       }
       composable(KlyroRoutes.LIBRARY) { LibraryScreen(recentProjects, { project -> viewModel.openProjectInEditor(project); navController.navigate(KlyroRoutes.LOCAL_EDITOR) }, onImport = { navController.navigate(KlyroRoutes.LOCAL_EDITOR) }, onBack = { navController.popBackStack() }) }
       composable(KlyroRoutes.SETTINGS) {
-        SettingsHubScreen(settings, { key, value -> scope.launch { store.setBooleanSetting(key, value) } }, { key, value -> scope.launch { store.setStringSetting(key, value) } }, appearanceMode, onAppearanceModeChange, onOpen = { page -> navController.navigate(page.route) })
+        SettingsHubScreen(settings, { key, value -> scope.launch { store.setBooleanSetting(key, value) } }, { key, value -> scope.launch { store.setStringSetting(key, value) } }, appearanceMode, onAppearanceModeChange, accentTheme, onAccentThemeChange, onOpen = { page -> navController.navigate(page.route) })
       }
       composable(KlyroRoutes.STORAGE_SETTINGS) { SettingsDetailScreen(SettingsPage.STORAGE, onBack = { navController.popBackStack() }) }
       composable(KlyroRoutes.ABOUT_SETTINGS) { SettingsDetailScreen(SettingsPage.ABOUT, onBack = { navController.popBackStack() }) }

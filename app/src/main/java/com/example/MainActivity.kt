@@ -33,7 +33,9 @@ class MainActivity : ComponentActivity() {
       val appearance by viewModel.appearancePreferences.collectAsState()
       val mode = runCatching { KlyroColorMode.valueOf(appearance.colorModeId) }
         .getOrDefault(KlyroColorMode.DARK)
-      KlyroTheme(mode = mode) {
+      val accentTheme = runCatching { com.example.ui.theme.KlyroAccentTheme.valueOf(appearance.accentThemeId) }
+        .getOrDefault(com.example.ui.theme.KlyroAccentTheme.ELECTRIC_CYAN)
+      KlyroTheme(mode = mode, accentTheme = accentTheme) {
         Surface(
           modifier = Modifier.fillMaxSize(),
           color = androidx.compose.material3.MaterialTheme.colorScheme.background,
@@ -41,6 +43,8 @@ class MainActivity : ComponentActivity() {
           KlyroNavGraph(
             appearanceMode = mode,
             onAppearanceModeChange = { viewModel.setAppearanceColorMode(it.name) },
+            accentTheme = accentTheme,
+            onAccentThemeChange = { viewModel.setAccentTheme(it.name) },
           )
         }
       }

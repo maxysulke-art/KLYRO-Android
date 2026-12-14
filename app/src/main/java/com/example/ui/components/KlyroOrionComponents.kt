@@ -125,7 +125,7 @@ fun KlyroQuickTogglePill(
 ) {
   val spec = LocalKlyroThemeSpec.current
   val fill = if (checked) Color(0xFF7CE3A0) else spec.surface
-  val ink = if (checked) Color(0xFF07130C) else spec.textPrimary
+  val ink = if (checked) spec.onAccentInk else spec.textPrimary
   Row(
     modifier = modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(fill)
       .clickable { onCheckedChange(!checked) }.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -185,7 +185,7 @@ fun KlyroFloatingNavBar(
   ) {
     Row(
       modifier = Modifier.weight(1f).shadow(16.dp, CircleShape).clip(CircleShape)
-        .background(Color(0xFF20232D)).border(1.dp, spec.outline.copy(alpha = .35f), CircleShape)
+        .background(Brush.verticalGradient(listOf(Color(0xFF232D38), Color(0xFF141A20)))).border(1.dp, spec.outline.copy(alpha = .35f), CircleShape)
         .padding(6.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceEvenly,
@@ -194,14 +194,14 @@ fun KlyroFloatingNavBar(
         val selected = selectedTab == tab
         Row(
           modifier = Modifier.clip(CircleShape)
-            .background(if (selected) Color(0xFF7CE3A0) else Color.Transparent)
+            .background(if (selected) spec.accent else Color.Transparent)
             .clickable { onTabSelected(tab) }
             .padding(horizontal = if (selected) 14.dp else 12.dp, vertical = 12.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          Icon(tab.icon, contentDescription = tab.label, tint = if (selected) Color(0xFF07130C) else spec.textSecondary, modifier = Modifier.size(19.dp))
-          if (selected) Text(tab.label, color = Color(0xFF07130C), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+          Icon(tab.icon, contentDescription = tab.label, tint = if (selected) spec.onAccentInk else spec.textSecondary, modifier = Modifier.size(19.dp))
+          if (selected) Text(tab.label, color = spec.onAccentInk, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         }
       }
     }
@@ -210,7 +210,7 @@ fun KlyroFloatingNavBar(
         .background(Color(0xFF7CE3A0)).clickable { showActions = true },
       contentAlignment = Alignment.Center,
     ) {
-      Icon(Icons.Rounded.Add, contentDescription = "Quick actions", tint = Color(0xFF07130C), modifier = Modifier.size(25.dp))
+      Icon(Icons.Rounded.Add, contentDescription = "Quick actions", tint = spec.onAccentInk, modifier = Modifier.size(25.dp))
     }
   }
   if (showActions) {
@@ -276,15 +276,15 @@ fun KlyroActionButton(
 ) {
   Row(
     modifier = modifier.fillMaxWidth().height(54.dp).clip(CircleShape)
-      .background(if (enabled) Color(0xFF7CE3A0) else Color(0xFF3A3D45))
+      .background(if (enabled) Brush.verticalGradient(listOf(spec.accent.copy(alpha = .95f), spec.accentVariant)) else Brush.verticalGradient(listOf(Color(0xFF3A3D45), Color(0xFF242830))))
       .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 20.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.Center,
   ) {
     if (icon != null) {
-      Icon(icon, contentDescription = null, tint = if (enabled) Color(0xFF07130C) else Color(0xFFE2E5E0))
+      Icon(icon, contentDescription = null, tint = if (enabled) spec.onAccentInk else Color(0xFFE2E5E0))
       Spacer(Modifier.width(9.dp))
     }
-    Text(text, color = if (enabled) Color(0xFF07130C) else Color(0xFFE2E5E0), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
+    Text(text, color = if (enabled) spec.onAccentInk else Color(0xFFE2E5E0), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
   }
 }

@@ -17,6 +17,7 @@ data class KlyroThemeSpec(
   val elevatedSurface: Color,
   val accent: Color,
   val accentVariant: Color,
+  val onAccentInk: Color,
   val outline: Color,
   val textPrimary: Color,
   val textSecondary: Color,

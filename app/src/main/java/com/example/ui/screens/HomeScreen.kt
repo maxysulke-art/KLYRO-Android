@@ -102,7 +102,7 @@ fun HomeScreen(
   val cards = if (spec.isLight) {
     listOf(Color(0xFFDCE8F4), Color(0xFFEBDDED), Color(0xFFD8ECE8))
   } else {
-    listOf(Color(0xFF17253F), Color(0xFF38223F), Color(0xFF123C3B))
+    listOf(Color(0xFF141A20), Color(0xFF141A20), Color(0xFF141A20))
   }
 
   androidx.compose.runtime.LaunchedEffect(autoClipboard) {
@@ -123,9 +123,9 @@ fun HomeScreen(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFF7CE3A0), modifier = Modifier.size(36.dp)) {
+      Surface(shape = RoundedCornerShape(12.dp), color = spec.accent, modifier = Modifier.size(36.dp)) {
         Box(contentAlignment = Alignment.Center) {
-          Icon(Icons.Rounded.MovieCreation, null, tint = Color(0xFF132019), modifier = Modifier.size(22.dp))
+          Icon(Icons.Rounded.MovieCreation, null, tint = spec.onAccentInk, modifier = Modifier.size(22.dp))
         }
       }
       Text(

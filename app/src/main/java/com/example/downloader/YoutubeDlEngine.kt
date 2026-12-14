@@ -21,6 +21,9 @@ import java.net.URL
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -131,7 +134,24 @@ object YoutubeDlEngine {
     val videoId = cacheKey(canonicalUrl)
     videoFetchCache[videoId]?.let { return@withContext it }
 
-    val fastResult = runCatching { fetchInnerTubeFormats(videoId) }.getOrNull()
+    val fastResult = coroutineScope {
+      val ios = async(Dispatchers.IO) {
+        runCatching { runInterruptible { fetchInnerTubeFormats(videoId, "IOS") } }.getOrNull()
+          ?.takeIf { it.formats.isNotEmpty() }
+      }
+      val androidVr = async(Dispatchers.IO) {
+        runCatching { runInterruptible { fetchInnerTubeFormats(videoId, "ANDROID_VR") } }.getOrNull()
+          ?.takeIf { it.formats.isNotEmpty() }
+      }
+      val first = select<Pair<Boolean, VideoFetchResult?>> {
+        ios.onAwait { true to it }
+        androidVr.onAwait { false to it }
+      }
+      val winner = first.second ?: if (first.first) androidVr.await() else ios.await()
+      ios.cancel()
+      androidVr.cancel()
+      winner
+    }
     if (fastResult != null && fastResult.formats.isNotEmpty()) {
       if (videoFetchCache.size >= 64) videoFetchCache.clear()
       videoFetchCache[videoId] = fastResult
@@ -150,28 +170,26 @@ object YoutubeDlEngine {
     fallback
   }
 
-  private fun fetchInnerTubeFormats(videoId: String): VideoFetchResult? {
+  private fun fetchInnerTubeFormats(videoId: String, clientName: String): VideoFetchResult? {
     val connection = URL("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
       .openConnection() as HttpURLConnection
     return try {
       connection.requestMethod = "POST"
-      connection.connectTimeout = 3500
-      connection.readTimeout = 3500
+      connection.connectTimeout = 2500
+      connection.readTimeout = 2500
       connection.doOutput = true
       connection.setRequestProperty("Content-Type", "application/json")
       connection.setRequestProperty(
         "User-Agent",
-        "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)",
+        if (clientName == "IOS") "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)"
+        else "com.google.android.youtube/19.29.1 (Linux; U; Android 14; en_US; Pixel 8 Pro Build/AP2A.240705.005)",
       )
-      val requestBody = JSONObject()
-        .put("context", JSONObject().put("client", JSONObject()
-          .put("clientName", "IOS")
-          .put("clientVersion", "19.29.1")
-          .put("deviceMake", "Apple")
-          .put("deviceModel", "iPhone16,2")
-          .put("hl", "en")
-          .put("gl", "US")))
-        .put("videoId", videoId)
+      val client = JSONObject()
+        .put("clientName", clientName)
+        .put("clientVersion", if (clientName == "IOS") "19.29.1" else "1.60.19")
+        .put("hl", "en").put("gl", "US")
+      if (clientName == "IOS") client.put("deviceMake", "Apple").put("deviceModel", "iPhone16,2")
+      val requestBody = JSONObject().put("context", JSONObject().put("client", client)).put("videoId", videoId)
       connection.outputStream.use { output ->
         output.write(requestBody.toString().toByteArray(Charsets.UTF_8))
       }
@@ -428,8 +446,8 @@ object YoutubeDlEngine {
       else -> throw IOException("Choose a supported video quality before downloading.")
     }
     val request = addFastExtractionOptions(YoutubeDLRequest(url))
-      .addOption("--concurrent-fragments", "8")
-      .addOption("--buffer-size", "32K")
+      .addOption("--concurrent-fragments", "12")
+      .addOption("--buffer-size", "64K")
       .addOption("--http-chunk-size", "10M")
       .addOption("--retries", "3")
       .addOption("--fragment-retries", "3")

@@ -14,12 +14,13 @@ import androidx.compose.ui.unit.dp
 fun KlyroTheme(
   style: KlyroVisualStyle = KlyroVisualStyle.ORION_EXPRESSIVE,
   mode: KlyroColorMode = KlyroColorMode.DARK,
+  accentTheme: KlyroAccentTheme = KlyroAccentTheme.ELECTRIC_CYAN,
   content: @Composable () -> Unit,
 ) {
-  val spec = ThemeDefinitions.resolve(style, mode)
+  val spec = ThemeDefinitions.resolve(style, mode, accentTheme)
   val scheme = if (mode == KlyroColorMode.LIGHT) {
     lightColorScheme(
-      primary = spec.accent, onPrimary = Color(0xFF141612),
+      primary = spec.accent, onPrimary = spec.onAccentInk,
       primaryContainer = spec.accentVariant, onPrimaryContainer = spec.textPrimary,
       secondary = spec.accentVariant, onSecondary = spec.textPrimary,
       secondaryContainer = spec.elevatedSurface, onSecondaryContainer = spec.textPrimary,
@@ -31,7 +32,7 @@ fun KlyroTheme(
     )
   } else {
     darkColorScheme(
-      primary = spec.accent, onPrimary = Color(0xFF141612),
+      primary = spec.accent, onPrimary = spec.onAccentInk,
       primaryContainer = spec.elevatedSurface, onPrimaryContainer = spec.accentVariant,
       secondary = spec.accentVariant, onSecondary = spec.background,
       secondaryContainer = spec.surface, onSecondaryContainer = spec.textPrimary,

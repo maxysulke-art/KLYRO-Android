@@ -445,7 +445,7 @@ fun KlyroCard(
   ) {
     Column(
       Modifier.background(
-        Brush.linearGradient(listOf(spec.surface, spec.surface))
+        Brush.verticalGradient(listOf(spec.gradientStart, spec.gradientEnd))
       ).padding(contentPadding ?: PaddingValues(spec.cardPadding)),
       content = content,
     )

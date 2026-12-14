@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.map
 
 private val Context.appearanceDataStore: DataStore<Preferences> by preferencesDataStore(name = "klyro_appearance")
 
-data class AppearancePreferences(val colorModeId: String = "DARK")
+data class AppearancePreferences(val colorModeId: String = "DARK", val accentThemeId: String = "ELECTRIC_CYAN")
 
 data class SettingsPreferences(
   val downloadQuality: String = "720p",
@@ -26,7 +26,7 @@ class AppearanceDataStore(context: Context) {
   private val dataStore = context.applicationContext.appearanceDataStore
 
   val preferences: Flow<AppearancePreferences> = dataStore.data.map { values ->
-    AppearancePreferences(values[COLOR_MODE_ID] ?: "DARK")
+    AppearancePreferences(values[COLOR_MODE_ID] ?: "DARK", values[ACCENT_THEME_ID] ?: "ELECTRIC_CYAN")
   }
 
   val settings: Flow<SettingsPreferences> = dataStore.data.map { values ->
@@ -41,6 +41,10 @@ class AppearanceDataStore(context: Context) {
 
   suspend fun setColorMode(colorModeId: String) {
     dataStore.edit { it[COLOR_MODE_ID] = colorModeId }
+  }
+
+  suspend fun setAccentTheme(themeId: String) {
+    dataStore.edit { it[ACCENT_THEME_ID] = themeId }
   }
 
   suspend fun setStringSetting(key: String, value: String) {
@@ -64,6 +68,7 @@ class AppearanceDataStore(context: Context) {
 
   private companion object {
     val COLOR_MODE_ID = stringPreferencesKey("color_mode_id")
+    val ACCENT_THEME_ID = stringPreferencesKey("accent_theme_id")
     val QUALITY = stringPreferencesKey("download_quality")
     val LAST_QUALITY = stringPreferencesKey("last_selected_quality")
     val DEFAULT_MUTE = booleanPreferencesKey("player_default_mute")

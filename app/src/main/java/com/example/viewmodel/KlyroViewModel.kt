@@ -74,6 +74,10 @@ class KlyroViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch { appearanceDataStore.setColorMode(colorModeId) }
   }
 
+  fun setAccentTheme(themeId: String) {
+    viewModelScope.launch { appearanceDataStore.setAccentTheme(themeId) }
+  }
+
   private val _recentProjects = MutableStateFlow<List<RecentProject>>(emptyList())
   val recentProjects: StateFlow<List<RecentProject>> = _recentProjects.asStateFlow()
 

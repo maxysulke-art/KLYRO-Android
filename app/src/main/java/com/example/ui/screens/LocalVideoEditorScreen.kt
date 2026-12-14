@@ -35,7 +35,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.consume
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Crop
@@ -48,6 +53,8 @@ import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -86,6 +93,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import com.example.model.AspectRatioOption
@@ -108,6 +116,7 @@ object EditorExportOptions {
 }
 
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun LocalVideoEditorScreen(
   state: LocalEditorState,
   onBack: () -> Unit,
@@ -130,6 +139,7 @@ fun LocalVideoEditorScreen(
   var muteAudio by remember(state.pickedVideoUri, defaultMuteAudio) { mutableStateOf(defaultMuteAudio) }
   var playbackSpeed by remember { mutableFloatStateOf(1f) }
   var verticalCrop by remember { mutableStateOf(true) }
+  var showMoreTools by remember { mutableStateOf(false) }
   val exoPlayer = remember(videoUri) {
     ExoPlayer.Builder(context).build().apply {
       repeatMode = Player.REPEAT_MODE_ONE
@@ -146,10 +156,10 @@ fun LocalVideoEditorScreen(
       exoPlayer.prepare()
     }
   }
-  DisposableEffect(exoPlayer) {
+  DisposableEffect(exoPlayer, verticalCrop, state.cropOffsetX) {
     val listener = object : Player.Listener {
       override fun onVideoSizeChanged(videoSize: VideoSize) {
-        attachedTextureView[0]?.let { applyCenterCrop(it, videoSize.width, videoSize.height) }
+        attachedTextureView[0]?.let { applyCenterCrop(it, videoSize.width, videoSize.height, verticalCrop, state.cropOffsetX) }
       }
     }
     exoPlayer.addListener(listener)
@@ -161,7 +171,7 @@ fun LocalVideoEditorScreen(
   DisposableEffect(lifecycleOwner, exoPlayer, state.isPlaying) {
     val observer = LifecycleEventObserver { _, event ->
       when (event) {
-        Lifecycle.Event.ON_STOP -> exoPlayer.pause()
+        Lifecycle.Event.ON_PAUSE -> exoPlayer.pause()
         Lifecycle.Event.ON_START -> if (state.isPlaying) exoPlayer.play()
         else -> Unit
       }
@@ -204,13 +214,7 @@ fun LocalVideoEditorScreen(
   Scaffold(
     containerColor = com.example.ui.theme.LocalKlyroThemeSpec.current.background,
     contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    topBar = {
-      KlyroTopBar(
-        title = "Local Video Editor",
-        subtitle = "TIMELINE & GEOMETRY",
-        onBack = onBack,
-      )
-    },
+    topBar = {},
   ) { innerPadding ->
     Box(
       modifier = Modifier.fillMaxSize().padding(innerPadding),
@@ -222,49 +226,45 @@ fun LocalVideoEditorScreen(
             .fillMaxSize()
             .widthIn(max = 600.dp)
             .verticalScroll(rememberScrollState())
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp).padding(bottom = 96.dp),
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp).padding(bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
       ) {
-        // Source & Import Bar
-        KlyroCard(contentPadding = PaddingValues(12.dp)) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = state.clipTitle,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-              Text(
-                text = state.sourceDescription,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
+        Row(
+          Modifier.fillMaxWidth().height(44.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Surface(onClick = onBack, shape = CircleShape, color = Color(0xFF141A20),
+            border = BorderStroke(1.dp, Color(0xFF222B36)), modifier = Modifier.size(44.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color(0xFFF2F5F8))
             }
-            Spacer(modifier = Modifier.width(10.dp))
-            KlyroButton(
-              outlined = true,
-              text = "Import Video",
-              icon = Icons.Rounded.VideoLibrary,
-              onClick = {
-                videoPickerLauncher.launch(
-                  PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                )
-              },
-              modifier = Modifier.testTag("editor_import_device_button"),
-            )
           }
-
-          Spacer(modifier = Modifier.height(10.dp))
-
+          Surface(shape = CircleShape, color = Color(0xFF141A20), border = BorderStroke(1.dp, Color(0xFF222B36)),
+            modifier = Modifier.weight(1f).height(44.dp)) {
+            Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+              Icon(Icons.Rounded.VideoLibrary, contentDescription = null, tint = LocalKlyroThemeSpec.current.accent, modifier = Modifier.size(20.dp))
+              Text(state.clipTitle, modifier = Modifier.weight(1f).padding(horizontal = 9.dp), color = Color(0xFFF2F5F8),
+                fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              IconButton(onClick = {
+                videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+              }, modifier = Modifier.size(36.dp).testTag("editor_import_device_button")) {
+                Icon(Icons.Rounded.VideoLibrary, contentDescription = "Import video", tint = Color(0xFFF2F5F8), modifier = Modifier.size(18.dp))
+              }
+            }
+          }
+          Surface(onClick = {
+            EditorExportOptions.muteAudio = muteAudio
+            EditorExportOptions.playbackSpeed = playbackSpeed
+            EditorExportOptions.verticalCrop = verticalCrop
+            onExport()
+          }, shape = CircleShape, color = LocalKlyroThemeSpec.current.accent, modifier = Modifier.height(44.dp)) {
+            Row(Modifier.padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+              Icon(Icons.Rounded.FileUpload, contentDescription = null, tint = LocalKlyroThemeSpec.current.onAccentInk, modifier = Modifier.size(17.dp))
+              Text("Export", color = LocalKlyroThemeSpec.current.onAccentInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+          }
         }
 
         if (state.pickedVideoUri.isNullOrBlank()) {
@@ -286,7 +286,7 @@ fun LocalVideoEditorScreen(
             modifier =
               Modifier
                 .fillMaxWidth()
-                .height(230.dp)
+                .height(390.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
@@ -300,6 +300,14 @@ fun LocalVideoEditorScreen(
                   .clipToBounds()
                   .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f), RoundedCornerShape(10.dp))
                   .clickable(onClick = onTogglePlayback)
+                  .pointerInput(state.aspectRatio, verticalCrop, state.cropOffsetX) {
+                    detectHorizontalDragGestures { change, dragAmount ->
+                      if (verticalCrop && state.aspectRatio in setOf(AspectRatioOption.PORTRAIT_9_16, AspectRatioOption.SQUARE_1_1) && size.width > 0) {
+                        change.consume()
+                        onCropOffsetChange((state.cropOffsetX + dragAmount / size.width * 2f).coerceIn(-1f, 1f), state.cropOffsetY)
+                      }
+                    }
+                  }
                   .testTag("editor_video_preview"),
             ) {
               AndroidView(
@@ -308,7 +316,7 @@ fun LocalVideoEditorScreen(
                     attachedTextureView[0] = textureView
                     textureView.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
                       val videoSize = exoPlayer.videoSize
-                      applyCenterCrop(view as TextureView, videoSize.width, videoSize.height)
+                      applyCenterCrop(view as TextureView, videoSize.width, videoSize.height, verticalCrop, state.cropOffsetX)
                     }
                     exoPlayer.setVideoTextureView(textureView)
                   }
@@ -319,7 +327,7 @@ fun LocalVideoEditorScreen(
                     exoPlayer.setVideoTextureView(textureView)
                   }
                   val videoSize = exoPlayer.videoSize
-                  applyCenterCrop(textureView, videoSize.width, videoSize.height)
+                  applyCenterCrop(textureView, videoSize.width, videoSize.height, verticalCrop, state.cropOffsetX)
                 },
                 modifier = Modifier.fillMaxSize().graphicsLayer {
                   scaleX = state.cropZoom
@@ -341,24 +349,7 @@ fun LocalVideoEditorScreen(
                 }
               }
 
-              Box(
-                modifier =
-                  Modifier
-                    .size(48.dp)
-                    .align(Alignment.Center)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f))
-                    .border(1.dp, LocalKlyroThemeSpec.current.accentVariant.copy(alpha = 0.7f), CircleShape),
-                contentAlignment = Alignment.Center,
-              ) {
-                Icon(
-                  imageVector =
-                    if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                  contentDescription = if (state.isPlaying) "Pause preview" else "Play preview",
-                  tint = MaterialTheme.colorScheme.onSurface,
-                  modifier = Modifier.size(26.dp),
-                )
-              }
+
             }
 
             // Top Left Aspect Badge
@@ -396,310 +387,131 @@ fun LocalVideoEditorScreen(
 
             // Bottom Timecode Strip
             Surface(
-              shape = RoundedCornerShape(8.dp),
-              color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
-              modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
+              shape = CircleShape,
+              color = Color(0xD9141A20),
+              border = BorderStroke(1.dp, Color.White.copy(alpha = .08f)),
+              modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp).height(44.dp),
             ) {
-              Text(
-                text =
-                  "${SampleKlyroCatalog.formatSeconds(state.playheadSeconds.toInt())} / ${SampleKlyroCatalog.formatSeconds(state.totalDurationSeconds)}",
-                fontFamily = KlyroMonoFontFamily,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-              )
+              Row(Modifier.fillMaxSize().padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${SampleKlyroCatalog.formatSeconds(state.playheadSeconds.toInt())} / ${SampleKlyroCatalog.formatSeconds(state.totalDurationSeconds)}", fontFamily = KlyroMonoFontFamily, fontSize = 12.sp, color = Color(0xFFF2F5F8), maxLines = 1)
+                Surface(onClick = onTogglePlayback, shape = CircleShape, color = LocalKlyroThemeSpec.current.accent, modifier = Modifier.size(32.dp)) {
+                  Box(contentAlignment = Alignment.Center) {
+                    Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = if (state.isPlaying) "Pause preview" else "Play preview", tint = LocalKlyroThemeSpec.current.onAccentInk, modifier = Modifier.size(19.dp))
+                  }
+                }
+                Slider(value = state.playheadSeconds.coerceIn(0f, state.totalDurationSeconds.coerceAtLeast(1).toFloat()),
+                  onValueChange = { value -> exoPlayer.seekTo((value * 1000f).toLong()); onPlaybackPositionChange((value * 1000f).toLong()) },
+                  valueRange = 0f..state.totalDurationSeconds.coerceAtLeast(1).toFloat(), modifier = Modifier.weight(1f).height(24.dp))
+              }
             }
           }
         }
 
-        // Studio Tool Tabs: Trim | Crop | Aspect Ratio
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TimeReadout("IN", SampleKlyroCatalog.formatSeconds(state.trimStartSeconds.toInt()))
+            TimeReadout("OUT", SampleKlyroCatalog.formatSeconds(state.trimEndSeconds.toInt()))
+          }
+          RangeSlider(
+            value = state.trimStartSeconds..state.trimEndSeconds,
+            onValueChange = { onTrimChange(it.start, it.endInclusive) },
+            valueRange = 0f..state.totalDurationSeconds.coerceAtLeast(2).toFloat(),
+            colors = SliderDefaults.colors(
+              thumbColor = LocalKlyroThemeSpec.current.accent,
+              activeTrackColor = LocalKlyroThemeSpec.current.accent,
+              inactiveTrackColor = Color(0xFF26313E),
+            ),
+            modifier = Modifier.fillMaxWidth().testTag("editor_trim_slider"),
+          )
+          Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            EditorOptionPill("-0.1s", false) {
+              onTrimChange((state.trimStartSeconds - .1f).coerceAtLeast(0f), state.trimEndSeconds)
+            }
+            Surface(shape = CircleShape, color = Color(0xFF141A20), border = BorderStroke(1.dp, LocalKlyroThemeSpec.current.accent)) {
+              Text("%.1fs".format(state.trimEndSeconds - state.trimStartSeconds), color = LocalKlyroThemeSpec.current.accent,
+                fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
+            }
+            EditorOptionPill("+0.1s", false) {
+              onTrimChange(state.trimStartSeconds, (state.trimEndSeconds + .1f).coerceAtMost(state.totalDurationSeconds.toFloat()))
+            }
+          }
+        }
+        Surface(
+          onClick = { showMoreTools = true },
+          shape = CircleShape, color = Color(0xFF141A20),
+          border = BorderStroke(1.dp, Color(0xFF26313E)),
+          modifier = Modifier.fillMaxWidth().height(44.dp),
         ) {
-          EditorToolTab(
-            label = "Trim",
-            icon = Icons.Rounded.ContentCut,
-            selected = selectedTab == 0,
-            onClick = { selectedTab = 0 },
-            modifier = Modifier.weight(1f).testTag("editor_tab_trim"),
-          )
-          EditorToolTab(
-            label = "Crop",
-            icon = Icons.Rounded.Crop,
-            selected = selectedTab == 1,
-            onClick = { selectedTab = 1 },
-            modifier = Modifier.weight(1f).testTag("editor_tab_crop"),
-          )
-          EditorToolTab(
-            label = "Ratio",
-            icon = Icons.Rounded.AspectRatio,
-            selected = selectedTab == 2,
-            onClick = { selectedTab = 2 },
-            modifier = Modifier.weight(1f).testTag("editor_tab_ratio"),
-          )
+          Box(contentAlignment = Alignment.Center) {
+            Text("▲ More Tools & Options", color = Color(0xFFF2F5F8), fontWeight = FontWeight.SemiBold)
+          }
         }
-
-        // Active Tool Panel
-        when (selectedTab) {
-          0 -> {
-            KlyroCard {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Text(
-                  text = "Trim Timeline",
-                  style = MaterialTheme.typography.titleMedium,
-                  color = MaterialTheme.colorScheme.onSurface,
-                )
-                Surface(
-                  shape = RoundedCornerShape(50),
-                  color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                  Text(
-                    text = "OUT ${trimmedDuration}s",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LocalKlyroThemeSpec.current.accentVariant,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                  )
-                }
-              }
-
-              Spacer(modifier = Modifier.height(12.dp))
-
-              // Visual Filmstrip Bar
-              Box(
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.background)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp)),
-              ) {
-                Row(
-                  modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
-                  horizontalArrangement = Arrangement.spacedBy(3.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  repeat(14) { idx ->
-                    Box(
-                      modifier =
-                        Modifier
-                          .weight(1f)
-                          .height(22.dp)
-                          .clip(RoundedCornerShape(4.dp))
-                          .background(
-                            Brush.verticalGradient(
-                              listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f + (idx % 3) * 0.08f),
-                                LocalKlyroThemeSpec.current.elevatedSurface,
-                              )
-                            )
-                          )
-                    )
-                  }
-                }
-              }
-
-              Spacer(modifier = Modifier.height(8.dp))
-
-              RangeSlider(
-                value = state.trimStartSeconds..state.trimEndSeconds,
-                onValueChange = { range -> onTrimChange(range.start, range.endInclusive) },
-                valueRange = 0f..state.totalDurationSeconds.toFloat(),
-                colors =
-                  SliderDefaults.colors(
-                    thumbColor = LocalKlyroThemeSpec.current.accentVariant,
-                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                    inactiveTrackColor = LocalKlyroThemeSpec.current.elevatedSurface,
-                  ),
-                modifier = Modifier.testTag("editor_trim_slider"),
-              )
-
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
-                TimeReadout(
-                  label = "IN",
-                  value = SampleKlyroCatalog.formatSeconds(state.trimStartSeconds.toInt()),
-                )
-                TimeReadout(
-                  label = "DURATION",
-                  value = "${trimmedDuration}s",
-                  accent = true,
-                )
-                TimeReadout(
-                  label = "OUT",
-                  value = SampleKlyroCatalog.formatSeconds(state.trimEndSeconds.toInt()),
-                )
-              }
-            }
-          }
-
-          1 -> {
-            KlyroCard {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Text(
-                  text = "Crop & Framing",
-                  style = MaterialTheme.typography.titleMedium,
-                  color = MaterialTheme.colorScheme.onSurface,
-                )
-                Surface(
-                  onClick = onResetCrop,
-                  shape = RoundedCornerShape(50),
-                  color = LocalKlyroThemeSpec.current.elevatedSurface,
-                  border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                  modifier = Modifier.testTag("editor_reset_crop_button"),
-                ) {
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                  ) {
-                    Icon(
-                      imageVector = Icons.Rounded.Refresh,
-                      contentDescription = "Reset crop",
-                      tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                      modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                      text = "Reset",
-                      style = MaterialTheme.typography.labelMedium,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                  }
-                }
-              }
-
-              Spacer(modifier = Modifier.height(10.dp))
-
-              CropSliderRow(
-                label = "Scale / Zoom",
-                valueLabel = "%.2fx".format(state.cropZoom),
-                value = state.cropZoom,
-                valueRange = 1.0f..2.5f,
-                onValueChange = onCropZoomChange,
-              )
-              CropSliderRow(
-                label = "Horizontal Pan",
-                valueLabel = "${(state.cropOffsetX * 100).toInt()}%",
-                value = state.cropOffsetX,
-                valueRange = -1f..1f,
-                onValueChange = { x -> onCropOffsetChange(x, state.cropOffsetY) },
-              )
-              CropSliderRow(
-                label = "Vertical Pan",
-                valueLabel = "${(state.cropOffsetY * 100).toInt()}%",
-                value = state.cropOffsetY,
-                valueRange = -1f..1f,
-                onValueChange = { y -> onCropOffsetChange(state.cropOffsetX, y) },
-              )
-            }
-          }
-
-          2 -> {
-            KlyroCard {
-              Text(
-                text = "Aspect Ratio",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-              Spacer(modifier = Modifier.height(12.dp))
-
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
+        if (showMoreTools) {
+          ModalBottomSheet(
+            onDismissRequest = { showMoreTools = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Color(0xFF11161C),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+          ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+              Text("More Tools & Options", color = Color(0xFFF2F5F8), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+              Text("Aspect Ratio", color = Color(0xFF9AA8B5), style = MaterialTheme.typography.labelMedium)
+              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 AspectRatioOption.entries.forEach { option ->
-                  val selected = state.aspectRatio == option
-                  Surface(
-                    onClick = { onAspectRatioChange(option) },
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background.copy(alpha = 0.6f),
-                    border =
-                      BorderStroke(
-                        width = 1.dp,
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                      ),
-                    modifier =
-                      Modifier
-                        .weight(1f)
-                        .height(74.dp)
-                        .testTag("aspect_ratio_${option.name}"),
-                  ) {
-                    Column(
-                      modifier = Modifier.fillMaxSize().padding(8.dp),
-                      horizontalAlignment = Alignment.CenterHorizontally,
-                      verticalArrangement = Arrangement.Center,
-                    ) {
-                      Text(
-                        text = option.label,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (selected) LocalKlyroThemeSpec.current.accentVariant else MaterialTheme.colorScheme.onSurface,
-                      )
-                      Spacer(modifier = Modifier.height(4.dp))
-                      Text(
-                        text = option.badge,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                      )
-                    }
+                  EditorOptionPill(option.label, state.aspectRatio == option, Modifier.weight(1f)) { onAspectRatioChange(option) }
+                }
+              }
+              Text("Framing Mode", color = Color(0xFF9AA8B5), style = MaterialTheme.typography.labelMedium)
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                EditorOptionPill("Crop (Fill)", verticalCrop) { verticalCrop = true }
+                EditorOptionPill("Fit", !verticalCrop) { verticalCrop = false }
+              }
+              Text("Audio & Grid", color = Color(0xFF9AA8B5), style = MaterialTheme.typography.labelMedium)
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                EditorOptionPill("Mute Audio", muteAudio) { muteAudio = !muteAudio }
+                EditorOptionPill("3×3 Grid", state.showRuleOfThirds) { onToggleRuleOfThirds() }
+              }
+              Text("Playback & Export Speed", color = Color(0xFF9AA8B5), style = MaterialTheme.typography.labelMedium)
+              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf(.5f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
+                  EditorOptionPill("\${speed}x", playbackSpeed == speed, Modifier.weight(1f)) { playbackSpeed = speed }
+                }
+              }
+              Text("Quick Clip Length", color = Color(0xFF9AA8B5), style = MaterialTheme.typography.labelMedium)
+              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                listOf(3, 5, 8, 10).forEach { seconds ->
+                  EditorOptionPill("\${seconds}s", false, Modifier.weight(1f)) {
+                    onTrimChange(state.trimStartSeconds, (state.trimStartSeconds + seconds).coerceAtMost(state.totalDurationSeconds.toFloat()))
                   }
                 }
               }
-              Spacer(modifier = Modifier.height(12.dp))
-              Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("9:16 fill mode", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                  Text(if (verticalCrop) "Crop" else "Pad", color = LocalKlyroThemeSpec.current.accentVariant, style = MaterialTheme.typography.labelMedium)
-                  com.example.ui.components.KlyroSwitch(checked = verticalCrop, onCheckedChange = { verticalCrop = it })
-                }
-              }
-              Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Remove audio", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                com.example.ui.components.KlyroSwitch(checked = muteAudio, onCheckedChange = { muteAudio = it })
-              }
-              Text("Playback speed: %.2fx".format(playbackSpeed), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-              Slider(value = playbackSpeed, onValueChange = { playbackSpeed = it }, valueRange = 0.5f..2f, steps = 5)
             }
           }
         }
-
-          Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f)) {
-              KlyroQuickTogglePill("9:16 Vertical Crop", Icons.Rounded.Crop, verticalCrop, { verticalCrop = it })
-            }
-            Column(Modifier.weight(1f)) {
-              KlyroQuickTogglePill("Mute Audio", Icons.Rounded.ContentCut, muteAudio, { muteAudio = it })
-            }
-          }
-          KlyroQuickTogglePill("Playback speed", Icons.Rounded.PlayArrow, playbackSpeed != 1f, { playbackSpeed = if (it) 1.25f else 1f })
-        }
-
-        // Export CTA
-        KlyroActionButton(
-          text = "Export to Movies/KLYRO",
-          icon = Icons.Rounded.FileUpload,
-          enabled = !state.pickedVideoUri.isNullOrBlank(),
-          onClick = {
-            EditorExportOptions.muteAudio = muteAudio
-            EditorExportOptions.playbackSpeed = playbackSpeed
-            EditorExportOptions.verticalCrop = verticalCrop
-            onExport()
-          },
-          modifier = Modifier.testTag("editor_export_button"),
-        )
 
       }
+    }
+  }
+}
+
+
+@Composable
+private fun EditorOptionPill(
+  label: String,
+  selected: Boolean,
+  modifier: Modifier = Modifier,
+  onClick: () -> Unit,
+) {
+  val spec = LocalKlyroThemeSpec.current
+  Surface(
+    onClick = onClick,
+    shape = CircleShape,
+    color = if (selected) spec.accent else Color(0xFF141A20),
+    border = BorderStroke(1.dp, if (selected) spec.accent else Color(0xFF26313E)),
+    modifier = modifier.height(38.dp),
+  ) {
+    Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+      Text(label, color = if (selected) spec.onAccentInk else Color(0xFFE5EBF0), fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
     }
   }
 }
@@ -796,18 +608,34 @@ private fun CropSliderRow(
   }
 }
 
-private fun applyCenterCrop(textureView: TextureView, videoWidth: Int, videoHeight: Int) {
+private fun applyCenterCrop(
+  textureView: TextureView,
+  videoWidth: Int,
+  videoHeight: Int,
+  isCropFillMode: Boolean = true,
+  panOffsetX: Float = 0f,
+) {
   val viewWidth = textureView.width
   val viewHeight = textureView.height
   if (viewWidth <= 0 || viewHeight <= 0 || videoWidth <= 0 || videoHeight <= 0) return
-  val scale = maxOf(viewWidth.toFloat() / videoWidth, viewHeight.toFloat() / videoHeight)
-  val scaledWidth = videoWidth * scale
-  val scaledHeight = videoHeight * scale
+  val videoRatio = videoWidth.toFloat() / videoHeight.toFloat()
+  val viewRatio = viewWidth.toFloat() / viewHeight.toFloat()
+  val scaleX: Float
+  val scaleY: Float
+  if (isCropFillMode) {
+    if (videoRatio > viewRatio) { scaleX = videoRatio / viewRatio; scaleY = 1f }
+    else { scaleX = 1f; scaleY = viewRatio / videoRatio }
+  } else {
+    if (videoRatio > viewRatio) { scaleX = 1f; scaleY = viewRatio / videoRatio }
+    else { scaleX = videoRatio / viewRatio; scaleY = 1f }
+  }
+  val maxPanPx = viewWidth * (scaleX - 1f).coerceAtLeast(0f) / 2f
   val transform = Matrix().apply {
-    setScale(scale, scale)
-    postTranslate((viewWidth - scaledWidth) / 2f, (viewHeight - scaledHeight) / 2f)
+    setScale(scaleX, scaleY, viewWidth / 2f, viewHeight / 2f)
+    postTranslate(panOffsetX.coerceIn(-1f, 1f) * maxPanPx, 0f)
   }
   textureView.setTransform(transform)
+  textureView.invalidate()
 }
 
 private fun resolveFileName(context: android.content.Context, uri: Uri): String? {
