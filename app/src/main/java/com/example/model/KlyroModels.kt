@@ -1,5 +1,8 @@
 package com.example.model
 
+import androidx.annotation.DrawableRes
+import com.example.R
+
 data class DownloadFormat(
   val id: String,
   val selector: String,
@@ -9,9 +12,6 @@ data class DownloadFormat(
   val bitrateLabel: String,
   val isAudioOnly: Boolean,
 )
-
-import androidx.annotation.DrawableRes
-import com.example.R
 
 enum class VideoQuality(
   val label: String,

@@ -1,6 +1,8 @@
 package com.example.navigation
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -34,7 +36,8 @@ fun KlyroNavGraph(modifier: Modifier = Modifier) {
     modifier = modifier.fillMaxSize(),
     containerColor = androidx.compose.ui.graphics.Color(0xFFECEFF7),
     bottomBar = { NavDock(selectedTab) { selectedTab = it } },
-  ) { _ ->
+  ) { insets ->
+    Box(Modifier.fillMaxSize().padding(insets)) {
     when (selectedTab) {
       KlyroTab.HOME -> HomeScreen(
         onOpenTranscript = { selectedTab = KlyroTab.TRANSCRIPT },
@@ -60,6 +63,7 @@ fun KlyroNavGraph(modifier: Modifier = Modifier) {
         },
       )
       KlyroTab.SETTINGS -> SettingsScreen()
+    }
     }
   }
 }
