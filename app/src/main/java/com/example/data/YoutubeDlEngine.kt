@@ -69,6 +69,7 @@ object YoutubeDlEngine {
       .addOption("--concurrent-fragments", CONCURRENT_FRAGMENTS)
       .addOption("-f", "bestvideo[height<=720]+bestaudio/best[height<=720]/best")
       .addOption("--merge-output-format", "mp4")
+      .addOption("--remux-video", "mp4")
       .addOption("-o", template)
 
     if (startSeconds != null && endSeconds != null) {
@@ -174,7 +175,7 @@ object YoutubeDlEngine {
     if (!savedName.isNullOrBlank()) return savedName
     if (!savedTag.isNullOrBlank()) return savedTag
     val versionRequest = YoutubeDLRequest(emptyList()).addOption("--version")
-    return YoutubeDL.execute(versionRequest, null, callback = null).out.trim().lineSequence().firstOrNull()
+    return YoutubeDL.execute(versionRequest, null, false, null).out.trim().lineSequence().firstOrNull()
       ?.takeIf { it.isNotBlank() } ?: "unknown"
   }
 
