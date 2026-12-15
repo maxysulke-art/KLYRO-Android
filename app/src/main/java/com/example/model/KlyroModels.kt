@@ -1,5 +1,15 @@
 package com.example.model
 
+data class DownloadFormat(
+  val id: String,
+  val selector: String,
+  val label: String,
+  val spec: String,
+  val estimatedSize: String,
+  val bitrateLabel: String,
+  val isAudioOnly: Boolean,
+)
+
 import androidx.annotation.DrawableRes
 import com.example.R
 

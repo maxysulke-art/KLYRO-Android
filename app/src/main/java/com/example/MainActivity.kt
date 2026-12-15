@@ -9,22 +9,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import com.example.navigation.KlyroNavGraph
-import com.example.ui.theme.KlyroTheme
-import com.example.ui.theme.KlyroVoid
+import com.example.ui.theme.KlyroFrostedTheme
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge(
-      statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-      navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+      statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+      navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
     )
     setContent {
-      KlyroTheme {
-        Surface(
-          modifier = Modifier.fillMaxSize(),
-          color = KlyroVoid,
-        ) {
+      KlyroFrostedTheme {
+        Surface(Modifier.fillMaxSize(), color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
           KlyroNavGraph()
         }
       }
