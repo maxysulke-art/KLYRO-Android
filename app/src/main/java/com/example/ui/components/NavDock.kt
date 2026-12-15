@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Settings
@@ -13,13 +14,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-enum class KlyroTab { HOME, TRANSCRIPT, EDITOR, SETTINGS }
+enum class KlyroTab { HOME, DOWNLOADER, TRANSCRIPT, EDITOR, SETTINGS }
 
 @Composable
 fun NavDock(selected: KlyroTab, onSelect: (KlyroTab) -> Unit) {
   NavigationBar(containerColor = Color(0xFFF7F8FC)) {
     listOf(
       Triple(KlyroTab.HOME, Icons.Rounded.Home, "Home"),
+      Triple(KlyroTab.DOWNLOADER, Icons.Rounded.Download, "Downloader"),
       Triple(KlyroTab.TRANSCRIPT, Icons.Rounded.Article, "Transcript"),
       Triple(KlyroTab.EDITOR, Icons.Rounded.Movie, "Editor"),
       Triple(KlyroTab.SETTINGS, Icons.Rounded.Settings, "Settings"),
