@@ -92,6 +92,7 @@ dependencies {
   implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.androidx.media3.transformer)
   implementation(libs.androidx.media3.effect)
+  implementation(libs.androidx.media3.common)
 
   // GPL-3.0 engine: approved for the rebuild-v2 feasibility branch only.
   implementation("com.github.android-development-tools.youtubedl-android-maintained:library:1.0.9")

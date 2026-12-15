@@ -78,7 +78,7 @@ private fun BulkDownloaderCoreScreen() {
       if (info != null) {
         busy = info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED
         val data = if (info.state == WorkInfo.State.SUCCEEDED || info.state == WorkInfo.State.FAILED) info.outputData else info.progress
-        progress = data.getString("summary") ?: if (info.state == WorkInfo.State.RUNNING) {
+        progress = if (info.state.isFinished) listOfNotNull(data.getString("summary"), data.getString("results"), data.getString("failures")).filter(String::isNotBlank).joinToString("\n") else if (info.state == WorkInfo.State.RUNNING) {
           "Processed ${data.getInt("done", 0)} / ${data.getInt("total", 0)} · ${data.getString("current").orEmpty()}"
         } else info.state.name
         if (info.state.isFinished) status = progress
@@ -141,7 +141,7 @@ private fun SmartBulkClipperCoreScreen() {
       if (info != null) {
         running = info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED
         val data = if (info.state.isFinished) info.outputData else info.progress
-        workStatus = data.getString("summary") ?: if (info.state == WorkInfo.State.RUNNING) {
+        workStatus = if (info.state.isFinished) listOfNotNull(data.getString("summary"), data.getString("errors"), data.getString("archive"), data.getString("error")).filter(String::isNotBlank).joinToString("\n") else if (info.state == WorkInfo.State.RUNNING) {
           "Rendered ${data.getInt("done", 0)} / ${data.getInt("total", 0)} · ${data.getString("current").orEmpty()}"
         } else info.state.name
       }

@@ -9,7 +9,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.app.NotificationCompat
-import androidx.core.net.toUri
+import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Presentation
@@ -27,6 +27,7 @@ import com.example.model.ClipSpec
 import com.example.model.DownloadMetrics
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import com.yausername.ffmpeg.FFmpeg
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -112,10 +113,13 @@ class BulkDownloadWorker(
     val urls = inputData.getString("urls").orEmpty().lines().map(String::trim).filter(String::isNotBlank)
     val quality = inputData.getString("quality") ?: "720p"
     if (urls.isEmpty()) return Result.failure()
+    try { YoutubeDL.init(applicationContext); FFmpeg.init(applicationContext) }
+    catch (error: Exception) { return Result.failure(Data.Builder().putString("error", error.message).build()) }
     setForeground(foregroundInfo(applicationContext, "KLYRO Bulk Downloader", "Starting queue…", 0))
     var succeeded = 0
     var failed = 0
     val failures = mutableListOf<String>()
+    val results = mutableListOf<String>()
     urls.forEachIndexed { index, url ->
       if (isStopped) return Result.failure()
       val percent = (index * 100) / urls.size
@@ -150,11 +154,14 @@ class BulkDownloadWorker(
         }
         val output = findDownloadedMedia(work)
         val mime = if (audio) "audio/mpeg" else "video/mp4"
-        publishOutput(applicationContext, output, mime, "KLYRO_Exports")
+        val saved = publishOutput(applicationContext, output, mime, "KLYRO_Exports")
         succeeded++
+        results += "Saved · $url · $saved"
       } catch (error: Exception) {
         failed++
-        failures += "Item ${index + 1}: ${error.message ?: error.javaClass.simpleName}"
+        val failure = "Item ${index + 1} · $url: ${error.message ?: error.javaClass.simpleName}"
+        failures += failure
+        results += "Failed · $failure"
       } finally {
         work.deleteRecursively()
       }
@@ -164,7 +171,7 @@ class BulkDownloadWorker(
     }
     val summary = "Completed $succeeded of ${urls.size}; failed $failed."
     val output = Data.Builder().putString("summary", summary)
-      .putString("failures", failures.joinToString("\n")).build()
+      .putString("failures", failures.joinToString("\n")).putString("results", results.joinToString("\n")).build()
     setForeground(foregroundInfo(applicationContext, "KLYRO Bulk Downloader", summary, 100))
     return if (succeeded > 0) Result.success(output) else Result.failure(output)
   }
@@ -186,6 +193,8 @@ class SmartBulkClipWorker(
       }
     }.getOrElse { return Result.failure(Data.Builder().putString("error", "Invalid clip queue: ${it.message}").build()) }
     if (clips.isEmpty()) return Result.failure()
+    try { YoutubeDL.init(applicationContext); FFmpeg.init(applicationContext) }
+    catch (error: Exception) { return Result.failure(Data.Builder().putString("error", error.message).build()) }
     setForeground(foregroundInfo(applicationContext, "KLYRO Smart Bulk Clipper", "Preparing clip batch…", 0))
     val root = File(applicationContext.cacheDir, "klyro-clip-batch-${UUID.randomUUID()}")
     val sources = File(root, "sources")
@@ -250,7 +259,7 @@ class SmartBulkClipWorker(
     withContext(Dispatchers.Main) {
       suspendCancellableCoroutine<Unit> { continuation ->
         val mediaItem = MediaItem.Builder()
-          .setUri(source.toUri())
+          .setUri(Uri.fromFile(source))
           .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder()
             .setStartPositionMs(clip.startSeconds * 1_000L)
             .setEndPositionMs(clip.endSeconds * 1_000L)
