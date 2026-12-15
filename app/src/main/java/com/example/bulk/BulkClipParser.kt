@@ -37,9 +37,9 @@ object BulkClipParser {
         val start = toMillis(match.groupValues[1]) ?: return@forEach
         val end = toMillis(match.groupValues[2]) ?: return@forEach
         if (end <= start) return@forEach
-        val contextStart = (index - 2).coerceAtLeast(0)
-        val contextEnd = (index + 3).coerceAtMost(lines.lastIndex)
-        val context = lines.subList(contextStart, contextEnd + 1).joinToString(" ")
+        val nextClipLine = (index + 1..lines.lastIndex).firstOrNull { rangeRegex.containsMatchIn(lines[it]) }
+        val contextEnd = ((nextClipLine ?: (lines.lastIndex + 1)) - 1).coerceAtLeast(index)
+        val context = lines.subList(index, contextEnd + 1).joinToString(" ")
         val title = extractTitle(context, line, byRange.size + 1)
         val mute = detectMute(context)
         val key = start to end
