@@ -1,0 +1,62 @@
+name: Android CI
+
+on:
+  push:
+    branches: [rebuild-v2]
+  pull_request:
+    branches: [rebuild-v2]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 36.1 platform
+        run: sdkmanager "platforms;android-36-ext1" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Build arm64 debug APK
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Report APK size
+        id: apk
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          BYTES="$(stat -c%s "$APK")"
+          MB="$(awk "BEGIN { printf \"%.2f\", $BYTES / 1048576 }")"
+          echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
+          echo "mb=$MB" >> "$GITHUB_OUTPUT"
+          echo "Arm64 debug APK size: $MB MB ($BYTES bytes)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload arm64 debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: klyro-rebuild-v2-arm64-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
