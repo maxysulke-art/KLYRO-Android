@@ -138,7 +138,7 @@ fun DownloaderFeasibilityScreen() {
       },
       enabled = engineReady && !busy && url.isNotBlank(),
       modifier = Modifier.fillMaxWidth()
-    ) { Text("Download video · 720p") }
+    ) { Text("Download video · 720p · 4 fragments") }
 
     Button(
       onClick = {
