@@ -89,6 +89,7 @@ dependencies {
   implementation(libs.androidx.navigation.compose)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
+  implementation(libs.androidx.work.runtime.ktx)
 
   // GPL-3.0 engine: approved for the rebuild-v2 feasibility branch only.
   implementation("com.github.android-development-tools.youtubedl-android-maintained:library:1.0.9")
