@@ -20,10 +20,10 @@ data class BulkClipParseResult(
 
 object BulkClipParser {
   private val rangeRegex = Regex(
-    """(?<![\\d:])((?:\\d{1,3}:)?\\d{1,2}:\\d{2})\\s*[-–—]\\s*((?:\\d{1,3}:)?\\d{1,2}:\\d{2})(?![\\d:])""",
+    """(?<![\d:])((?:\d{1,3}:)?\d{1,2}:\d{2})\s*[-–—]\s*((?:\d{1,3}:)?\d{1,2}:\d{2})(?![\d:])""",
   )
   private val urlRegex = Regex(
-    """https?://(?:www\\.)?(?:youtube\\.com/watch\\?[^\\s|)>]+|youtu\\.be/[^\\s|)>]+|youtube\\.com/(?:shorts|embed|live)/[^\\s|)>]+)""",
+    """https?://(?:www\.)?(?:youtube\.com/watch\?[^\s|)>]+|youtu\.be/[^\s|)>]+|youtube\.com/(?:shorts|embed|live)/[^\s|)>]+)""",
     RegexOption.IGNORE_CASE,
   )
 
@@ -77,18 +77,18 @@ object BulkClipParser {
   }
 
   private fun extractTitle(context: String, currentLine: String, fallback: Int): String {
-    val summary = Regex("""(?:What Happens|The Moment)\\s*:\\s*([^|\\n*]+)""", RegexOption.IGNORE_CASE)
+    val summary = Regex("""(?:What Happens|The Moment)\s*:\s*([^|\n*]+)""", RegexOption.IGNORE_CASE)
       .find(context)?.groupValues?.getOrNull(1)?.trim()
-    val hook = Regex("""Text Hooks?\\s*:\\s*["“]?([^|\\n”"]+)""", RegexOption.IGNORE_CASE)
+    val hook = Regex("""Text Hooks?\s*:\s*["“]?([^|\n”"]+)""", RegexOption.IGNORE_CASE)
       .find(context)?.groupValues?.getOrNull(1)?.trim()
     val candidate = summary?.takeIf(String::isNotBlank)
       ?: hook?.takeIf(String::isNotBlank)
-      ?: Regex("""(?:B-Roll|B Roll|Clip|TJR)\\s*#?\\d*\\s*[:|—-]?\\s*([^|*\\n]+)""", RegexOption.IGNORE_CASE)
+      ?: Regex("""(?:B-Roll|B Roll|Clip|TJR)\s*#?\d*\s*[:|—-]?\s*([^|*\n]+)""", RegexOption.IGNORE_CASE)
         .find(currentLine)?.groupValues?.getOrNull(1)?.trim()
       ?: currentLine.replace(Regex("""[*#|]"""), " ").trim()
     return candidate
-      .replace(Regex("""\\(\\s*\\d+\\s*s\\s*\\)""", RegexOption.IGNORE_CASE), "")
-      .replace(Regex("""\\s+"""), " ")
+      .replace(Regex("""\(\s*\d+\s*s\s*\)""", RegexOption.IGNORE_CASE), "")
+      .replace(Regex("""\s+"""), " ")
       .trim(' ', '-', '–', '—', ':')
       .take(96)
       .ifBlank { "Clip $fallback" }
