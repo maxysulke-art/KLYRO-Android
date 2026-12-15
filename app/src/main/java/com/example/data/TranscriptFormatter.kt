@@ -51,21 +51,29 @@ object TranscriptFormatter {
   }
 
   private fun fromJson3(json: String): String {
-    val root = org.json.JSONObject(json)
-    val events = root.optJSONArray("events") ?: return ""
+    val eventPattern = Regex("""\{\s*"tStartMs"\s*:\s*(\d+).*?"segs"\s*:\s*\[(.*?)\]\s*\}""", RegexOption.DOT_MATCHES_ALL)
+    val segmentPattern = Regex(""""utf8"\s*:\s*"((?:\\.|[^"\\])*)"""")
     val output = mutableListOf<String>()
-    for (i in 0 until events.length()) {
-      val event = events.optJSONObject(i) ?: continue
-      val segments = event.optJSONArray("segs") ?: continue
+    for (event in eventPattern.findAll(json)) {
+      val seconds = (event.groupValues[1].toLongOrNull()?.div(1000L) ?: 0L).coerceAtLeast(0L)
       val text = buildString {
-        for (j in 0 until segments.length()) append(segments.optJSONObject(j)?.optString("utf8").orEmpty())
+        for (segment in segmentPattern.findAll(event.groupValues[2])) {
+          append(decodeJsonString(segment.groupValues[1]))
+        }
       }.trim()
       if (text.isBlank()) continue
-      val seconds = (event.optLong("tStartMs", 0L) / 1000L).coerceAtLeast(0L)
-      val line = "[${formatSeconds(seconds)}] ${cleanText(text)}"
+      val line = "[" + formatSeconds(seconds) + "] " + cleanText(text)
       if (output.lastOrNull() != line) output += line
     }
     return output.joinToString("\n")
+  }
+
+  private fun decodeJsonString(value: String): String {
+    val unicodeDecoded = Regex("""\\u([0-9a-fA-F]{4})""").replace(value) { match ->
+      match.groupValues[1].toInt(16).toChar().toString()
+    }
+    return unicodeDecoded.replace("\\n", "\n").replace("\\r", "\r")
+      .replace("\\t", "\t").replace("\\\"", "\"").replace("\\\\", "\\")
   }
 
   private fun cleanText(value: String): String =
