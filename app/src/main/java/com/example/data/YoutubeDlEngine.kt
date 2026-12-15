@@ -139,6 +139,7 @@ object YoutubeDlEngine {
       val originalLanguage = metadata?.optString("language")?.takeIf {
         it.isNotBlank() && it != "null"
       }?.substringBefore('-')?.lowercase()
+        ?: metadata?.optString("original_language")?.takeIf { it.isNotBlank() && it != "null" }?.substringBefore('-')?.lowercase()
       val targetLanguage = when (requestedLanguage) {
         "en", "hi" -> requestedLanguage
         else -> originalLanguage ?: "en"
@@ -161,7 +162,7 @@ object YoutubeDlEngine {
       onLog("yt-dlp did not produce a caption file; checking available caption tracks.")
       val fallbackLanguages = listOf(targetLanguage, originalLanguage, "en", "hi")
         .filterNotNull().distinct()
-      val trackText = metadata?.let { fetchMetadataCaptionTrack(it, fallbackLanguages, onLog) }
+      val trackText = metadata?.let { fetchMetadataCaptionTrack(it, fallbackLanguages, onLog, { error -> networkFailure = error }, { rateLimited = true }) }
       if (!trackText.isNullOrBlank()) return trackText
 
       if (videoId != null) {
@@ -186,8 +187,8 @@ object YoutubeDlEngine {
       if (rateLimited) {
         throw IOException("YouTube rate-limited the caption request (HTTP 429). No caption track could be recovered. Wait before trying again.")
       }
-      if (networkFailure != null && metadata == null) {
-        throw IOException("Could not check captions because of a network error: ${networkFailure.message ?: "connection failed"}. Please retry when the connection is stable.")
+      if (networkFailure != null) {
+        throw IOException("Could not check captions because of a network error: ${networkFailure?.message ?: "connection failed"}. Please retry when the connection is stable.")
       }
       throw IOException("No captions are available for this video in the selected, original, English, or Hindi language.")
     } finally {
@@ -230,7 +231,10 @@ object YoutubeDlEngine {
       onLog(if (auto) "Trying auto-generated $language captions." else "Trying manual $language subtitles.")
       try {
         YoutubeDL.execute(request, UUID.randomUUID().toString(), true) { _, _, line ->
-          if (line.isNotBlank()) onLog(line.trim())
+          if (line.isNotBlank()) {
+            if (line.contains("429") || line.contains("Too Many Requests", ignoreCase = true)) onRateLimit()
+            onLog(line.trim())
+          }
         }
       } catch (error: Exception) {
         if (isRateLimit(error)) {
@@ -258,12 +262,16 @@ object YoutubeDlEngine {
   private fun fetchMetadataCaptionTrack(
     metadata: JSONObject,
     languages: List<String>,
-    onLog: (String) -> Unit
+    onLog: (String) -> Unit,
+    onNetworkFailure: (Exception) -> Unit,
+    onRateLimit: () -> Unit
   ): String? {
     val trackGroups = listOf(metadata.optJSONObject("subtitles"), metadata.optJSONObject("automatic_captions"))
     for (language in languages) {
       for (group in trackGroups) {
-        val tracks = group?.optJSONArray(language) ?: continue
+        val groupObject = group ?: continue
+        val trackKey = groupObject.keys().asSequence().firstOrNull { it.equals(language, true) || it.startsWith("$language-", true) } ?: continue
+        val tracks = groupObject.optJSONArray(trackKey) ?: continue
         for (index in 0 until tracks.length()) {
           val track = tracks.optJSONObject(index) ?: continue
           val trackUrl = track.optString("url").takeIf { it.startsWith("https://") } ?: continue
@@ -274,6 +282,8 @@ object YoutubeDlEngine {
               return TranscriptFormatter.fromCaptionFile(content)
             }
           } catch (error: Exception) {
+            if (isRateLimit(error)) onRateLimit()
+            onNetworkFailure(error)
             onLog("Caption track URL failed: ${error.message ?: "network error"}")
           }
         }
@@ -303,7 +313,7 @@ object YoutubeDlEngine {
       }
       try {
         val code = connection.responseCode
-        if (code == HttpURLConnection.HTTP_TOO_MANY_REQUESTS && attempt == 0) {
+        if (code == 429 && attempt == 0) {
           Thread.sleep(CAPTION_RETRY_DELAY_MS)
           return@repeat
         }

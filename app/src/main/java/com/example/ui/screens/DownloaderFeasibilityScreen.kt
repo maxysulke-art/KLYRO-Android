@@ -246,11 +246,12 @@ fun DownloaderFeasibilityScreen() {
           }
         }, enabled = !busy) { Text("Save .txt") }
         OutlinedButton(onClick = {
-          val saved = savedTranscript
-          if (saved == null) {
-            transcriptStatus = "Save the .txt file before sharing."
-            status = transcriptStatus
-          } else {
+          launchTask("Preparing transcript share…") {
+            val saved = savedTranscript ?: withContext(Dispatchers.IO) {
+              val id = Regex("(?:v=|youtu\\.be/|/shorts/)([A-Za-z0-9_-]{6,})").find(url)?.groupValues?.getOrNull(1) ?: "video"
+              TranscriptFileExporter.save(context.applicationContext, transcript, id)
+            }
+            savedTranscript = saved
             val intent = Intent.createChooser(TranscriptFileExporter.createShareIntent(context, saved), "Share transcript")
             ContextCompat.startActivity(context, intent, null)
             transcriptStatus = "Opening share sheet for ${saved.displayName}."
