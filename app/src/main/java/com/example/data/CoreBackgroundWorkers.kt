@@ -9,6 +9,16 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.app.NotificationCompat
+import androidx.core.net.toUri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.Presentation
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ForegroundInfo
@@ -26,6 +36,11 @@ import java.io.IOException
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 private const val CHANNEL_ID = "klyro_background_jobs"
 private const val NOTIFICATION_ID = 4107
@@ -200,16 +215,7 @@ class SmartBulkClipWorker(
             findDownloadedMedia(folder)
           }
           val output = File(rendered, "${(index + 1).toString().padStart(3, '0')}_${safeName(clip.label)}.mp4")
-          val duration = clip.endSeconds - clip.startSeconds
-          val command = buildString {
-            append("-y -ss ${clip.startSeconds} -i ${quote(source.absolutePath)} -t $duration ")
-            append("-vf \"scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920\" ")
-            append("-c:v libx264 -preset veryfast -crf 23 ")
-            if (clip.audioMode == "MUTE") append("-an ")
-            else append("-c:a aac -b:a 192k ")
-            append("-movflags +faststart ${quote(output.absolutePath)}")
-          }
-          executeFfmpeg(command)
+          transformClip(applicationContext, source, output, clip)
           if (!output.exists() || output.length() == 0L) throw IOException("FFmpeg did not create the clip.")
           if (keepFiles) publishOutput(applicationContext, output, "video/mp4", "KLYRO_Exports")
           completed++
@@ -239,13 +245,44 @@ class SmartBulkClipWorker(
     }
   }
 
-  private fun executeFfmpeg(command: String) {
-    val method = com.yausername.ffmpeg.FFmpeg::class.java.methods.firstOrNull {
-      it.name == "execute" && it.parameterTypes.size == 1 && it.parameterTypes[0] == String::class.java
-    } ?: throw IOException("Installed FFmpeg engine does not expose execute(String).")
-    method.invoke(null, command)
+  @OptIn(UnstableApi::class)
+  private suspend fun transformClip(context: Context, source: File, output: File, clip: ClipSpec) {
+    withContext(Dispatchers.Main) {
+      suspendCancellableCoroutine<Unit> { continuation ->
+        val mediaItem = MediaItem.Builder()
+          .setUri(source.toUri())
+          .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder()
+            .setStartPositionMs(clip.startSeconds * 1_000L)
+            .setEndPositionMs(clip.endSeconds * 1_000L)
+            .build())
+          .build()
+        val presentation = Presentation.createForWidthAndHeight(
+          1080, 1920, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+        )
+        val edited = EditedMediaItem.Builder(mediaItem)
+          .setEffects(Effects(emptyList(), listOf(presentation)))
+          .setRemoveAudio(clip.audioMode == "MUTE")
+          .build()
+        lateinit var transformer: Transformer
+        transformer = Transformer.Builder(context)
+          .addListener(object : Transformer.Listener {
+            override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+              if (continuation.isActive) continuation.resume(Unit)
+            }
+            override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+              if (continuation.isActive) continuation.resumeWithException(exportException)
+            }
+          })
+          .build()
+        continuation.invokeOnCancellation { transformer.cancel() }
+        try {
+          transformer.start(edited, output.absolutePath)
+        } catch (error: Exception) {
+          if (continuation.isActive) continuation.resumeWithException(error)
+        }
+      }
+    }
   }
 
-  private fun quote(path: String): String = "'" + path.replace("'", "'\\''") + "'"
   private fun safeName(value: String): String = value.replace(Regex("[^A-Za-z0-9_-]"), "_").take(48).ifBlank { "clip" }
 }
