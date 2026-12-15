@@ -135,7 +135,11 @@ object YoutubeDlEngine {
     }
 
     try {
-      requestCaptions(auto = false)
+      try {
+        requestCaptions(auto = false)
+      } catch (manualError: Exception) {
+        onLog("Manual captions unavailable: ${manualError.message ?: "request failed"}")
+      }
       var captionFile = workDir.walkTopDown()
         .filter { it.isFile && it.extension.equals("vtt", ignoreCase = true) }
         .maxByOrNull { it.lastModified() }
@@ -170,7 +174,7 @@ object YoutubeDlEngine {
     if (!savedName.isNullOrBlank()) return savedName
     if (!savedTag.isNullOrBlank()) return savedTag
     val versionRequest = YoutubeDLRequest(emptyList()).addOption("--version")
-    return YoutubeDL.execute(versionRequest).out.trim().lineSequence().firstOrNull()
+    return YoutubeDL.execute(versionRequest, null, callback = null).out.trim().lineSequence().firstOrNull()
       ?.takeIf { it.isNotBlank() } ?: "unknown"
   }
 
