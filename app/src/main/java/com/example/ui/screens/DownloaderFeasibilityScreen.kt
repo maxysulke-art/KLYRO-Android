@@ -68,7 +68,7 @@ fun DownloaderFeasibilityScreen() {
       withContext(Dispatchers.IO) { YoutubeDlEngine.initialize(context.applicationContext) }
       engineReady = true
       status = "Engine ready · arm64 build · 4 concurrent fragments"
-      log("Engine initialized. FFmpeg support loaded.")
+      log("Engine initialized. FFmpeg support loaded. Fragment concurrency: ${YoutubeDlEngine.CONCURRENT_FRAGMENTS}.")
     } catch (error: Exception) {
       status = "Engine initialization failed: ${error.message ?: "Unknown error"}"
       log(status)
