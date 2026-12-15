@@ -3,6 +3,7 @@ package com.example.ui.theme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,7 +47,7 @@ fun SculptedCard(modifier: Modifier = Modifier, content: @Composable ColumnScope
 }
 
 @Composable
-fun RecessedWell(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun RecessedWell(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
   Box(
     modifier.background(Color(0xFFE3E7F1), RoundedCornerShape(16.dp))
       .border(1.dp, Color(0xFFD7DCE8), RoundedCornerShape(16.dp)),
