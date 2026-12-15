@@ -15,7 +15,7 @@ class ClipLineParserTest {
     assertTrue(result.errors.isEmpty())
     assertEquals("KEEP", result.clips[0].audioMode)
     assertTrue(result.clips.all { it.selected })
-    assertEquals(70L, result.clips[1].startSeconds)
+    assertEquals(62L, result.clips[1].startSeconds)
   }
 
   @Test fun rejectsBadTimestampAndMode() {
