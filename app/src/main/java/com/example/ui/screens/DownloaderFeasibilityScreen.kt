@@ -18,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,7 +36,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.data.ExportResult
+import com.example.data.SavedTranscript
+import com.example.data.TranscriptFileExporter
 import com.example.data.YoutubeDlEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -50,10 +54,13 @@ fun DownloaderFeasibilityScreen() {
   var url by remember { mutableStateOf("") }
   var startTime by remember { mutableStateOf("00:00:00") }
   var endTime by remember { mutableStateOf("00:00:30") }
+  var transcriptLanguage by remember { mutableStateOf("auto") }
   var busy by remember { mutableStateOf(false) }
   var engineReady by remember { mutableStateOf(false) }
   var status by remember { mutableStateOf("Initializing downloader engine…") }
   var transcript by remember { mutableStateOf("") }
+  var transcriptStatus by remember { mutableStateOf("") }
+  var savedTranscript by remember { mutableStateOf<SavedTranscript?>(null) }
   var lastExport by remember { mutableStateOf<ExportResult?>(null) }
   var engineVersions by remember { mutableStateOf<Pair<String, String>?>(null) }
   val logs = remember { mutableStateListOf<String>() }
@@ -107,20 +114,8 @@ fun DownloaderFeasibilityScreen() {
       singleLine = true
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-      OutlinedTextField(
-        value = startTime,
-        onValueChange = { startTime = it },
-        modifier = Modifier.weight(1f),
-        label = { Text("Clip start") },
-        singleLine = true
-      )
-      OutlinedTextField(
-        value = endTime,
-        onValueChange = { endTime = it },
-        modifier = Modifier.weight(1f),
-        label = { Text("Clip end") },
-        singleLine = true
-      )
+      OutlinedTextField(value = startTime, onValueChange = { startTime = it }, modifier = Modifier.weight(1f), label = { Text("Clip start") }, singleLine = true)
+      OutlinedTextField(value = endTime, onValueChange = { endTime = it }, modifier = Modifier.weight(1f), label = { Text("Clip end") }, singleLine = true)
     }
 
     Button(
@@ -140,17 +135,29 @@ fun DownloaderFeasibilityScreen() {
       modifier = Modifier.fillMaxWidth()
     ) { Text("Download video · 720p · 4 fragments") }
 
+    Text("Transcript language", style = MaterialTheme.typography.titleSmall)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+      listOf("auto" to "Original", "en" to "English", "hi" to "Hindi").forEach { (code, label) ->
+        if (transcriptLanguage == code) {
+          Button(onClick = { transcriptLanguage = code }, enabled = !busy) { Text(label) }
+        } else {
+          OutlinedButton(onClick = { transcriptLanguage = code }, enabled = !busy) { Text(label) }
+        }
+      }
+    }
     Button(
       onClick = {
-        launchTask("Fetching captions (manual first, then auto)…") {
+        launchTask("Fetching selected-language captions…") {
           val result = withContext(Dispatchers.IO) {
-            YoutubeDlEngine.fetchTranscript(context.applicationContext, url.trim()) { line ->
+            YoutubeDlEngine.fetchTranscript(context.applicationContext, url.trim(), transcriptLanguage) { line ->
               withContextMainLog(scope) { log(line) }
             }
           }
           transcript = result
+          savedTranscript = null
+          transcriptStatus = "Transcript ready · timestamped plain text."
           status = "Transcript ready."
-          log("Transcript loaded with original caption timestamps.")
+          log("Transcript loaded and formatted as plain text.")
         }
       },
       enabled = engineReady && !busy && url.isNotBlank(),
@@ -182,9 +189,7 @@ fun DownloaderFeasibilityScreen() {
     Button(
       onClick = {
         launchTask("Updating yt-dlp engine…") {
-          val versions = withContext(Dispatchers.IO) {
-            YoutubeDlEngine.updateEngine(context.applicationContext)
-          }
+          val versions = withContext(Dispatchers.IO) { YoutubeDlEngine.updateEngine(context.applicationContext) }
           engineVersions = versions
           status = "Engine update finished."
           log("Engine version: ${versions.first} → ${versions.second}")
@@ -221,32 +226,46 @@ fun DownloaderFeasibilityScreen() {
 
     if (transcript.isNotBlank()) {
       Divider()
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-      ) {
-        Text("Transcript · timestamped VTT", style = MaterialTheme.typography.titleMedium)
-        Button(onClick = { clipboard.setText(AnnotatedString(transcript)) }) { Text("Copy") }
+      Text("Transcript · plain text", style = MaterialTheme.typography.titleMedium)
+      Text(transcriptStatus, style = MaterialTheme.typography.bodySmall)
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = {
+          clipboard.setText(AnnotatedString(transcript))
+          transcriptStatus = "Copied full transcript to clipboard."
+          status = transcriptStatus
+        }) { Text("Copy") }
+        OutlinedButton(onClick = {
+          launchTask("Saving transcript .txt…") {
+            val id = Regex("(?:v=|youtu\\.be/|/shorts/)([A-Za-z0-9_-]{6,})").find(url)?.groupValues?.getOrNull(1) ?: "video"
+            val saved = withContext(Dispatchers.IO) {
+              TranscriptFileExporter.save(context.applicationContext, transcript, id)
+            }
+            savedTranscript = saved
+            transcriptStatus = "Saved: ${saved.savedPath}"
+            status = "Transcript saved successfully."
+          }
+        }, enabled = !busy) { Text("Save .txt") }
+        OutlinedButton(onClick = {
+          val saved = savedTranscript
+          if (saved == null) {
+            transcriptStatus = "Save the .txt file before sharing."
+            status = transcriptStatus
+          } else {
+            val intent = Intent.createChooser(TranscriptFileExporter.createShareIntent(context, saved), "Share transcript")
+            ContextCompat.startActivity(context, intent, null)
+            transcriptStatus = "Opening share sheet for ${saved.displayName}."
+            status = transcriptStatus
+          }
+        }, enabled = !busy) { Text("Share .txt") }
       }
-      Surface(
-        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
-        tonalElevation = 1.dp
-      ) {
-        Text(
-          transcript,
-          modifier = Modifier.padding(10.dp).verticalScroll(rememberScrollState()),
-          fontFamily = FontFamily.Monospace,
-          style = MaterialTheme.typography.bodySmall
-        )
+      Surface(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp), tonalElevation = 1.dp) {
+        Text(transcript, modifier = Modifier.padding(10.dp).verticalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
       }
     }
 
     Divider()
     Text("Live log", style = MaterialTheme.typography.titleMedium)
-    Surface(
-      modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 240.dp),
-      tonalElevation = 1.dp
-    ) {
+    Surface(modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 240.dp), tonalElevation = 1.dp) {
       Column(Modifier.padding(10.dp).verticalScroll(rememberScrollState())) {
         logs.forEach { line ->
           Text(line, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
@@ -254,18 +273,12 @@ fun DownloaderFeasibilityScreen() {
         }
       }
     }
-    Text(
-      "Only save videos and captions you own or have permission to download. Exports require Android 10 or newer.",
-      style = MaterialTheme.typography.bodySmall
-    )
+    Text("Only save videos and captions you own or have permission to download. Exports require Android 10 or newer for shared Downloads storage.", style = MaterialTheme.typography.bodySmall)
   }
 }
 
-private fun parseTime(value: String): Long? =
-  com.example.model.DownloadMetrics.parseTimeSeconds(value)
-
-private fun formatBytes(bytes: Long): String =
-  String.format(Locale.US, "%.2f MB", bytes.toDouble() / (1024.0 * 1024.0))
+private fun parseTime(value: String): Long? = com.example.model.DownloadMetrics.parseTimeSeconds(value)
+private fun formatBytes(bytes: Long): String = String.format(Locale.US, "%.2f MB", bytes.toDouble() / (1024.0 * 1024.0))
 
 private fun openExport(context: Context, uri: Uri) {
   try {
@@ -274,9 +287,7 @@ private fun openExport(context: Context, uri: Uri) {
       addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(intent)
-  } catch (_: Exception) {
-    // The export remains available in Movies/KLYRO_Exports even without a compatible viewer.
-  }
+  } catch (_: Exception) { }
 }
 
 private fun withContextMainLog(scope: kotlinx.coroutines.CoroutineScope, action: () -> Unit) {

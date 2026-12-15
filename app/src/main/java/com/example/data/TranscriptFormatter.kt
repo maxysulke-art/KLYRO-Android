@@ -1,0 +1,89 @@
+package com.example.data
+
+import java.io.File
+
+/** Converts WebVTT/SRT/YouTube JSON3 caption data into timestamped plain text. */
+object TranscriptFormatter {
+  private val timestampPattern = Regex("^((?:\\d{1,2}:)?\\d{2}:\\d{2})[.,]\\d{3}\\s*-->")
+  private val tagPattern = Regex("<[^>]+>")
+
+  fun fromCaptionFile(file: File): String = fromCaptionFile(file.readText(Charsets.UTF_8))
+
+  fun fromCaptionFile(source: String): String {
+    val trimmed = source.trim()
+    if (trimmed.isEmpty()) return ""
+    if (trimmed.startsWith("{")) {
+      runCatching { fromJson3(trimmed) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { return it }
+    }
+    val lines = trimmed.replace("\r", "").lines()
+    val output = mutableListOf<String>()
+    var currentTimestamp: String? = null
+    val cueText = mutableListOf<String>()
+
+    fun flush() {
+      val text = cleanText(cueText.joinToString(" "))
+      if (text.isNotBlank()) {
+        val line = "[${currentTimestamp ?: "00:00"}] $text"
+        if (output.lastOrNull() != line) output += line
+      }
+      cueText.clear()
+      currentTimestamp = null
+    }
+
+    for (line in lines) {
+      val value = line.trim()
+      if (value.isEmpty() || value == "WEBVTT" || value.startsWith("NOTE") ||
+        value.startsWith("Kind:") || value.startsWith("Language:") ||
+        value.matches(Regex("\\d+")) || value.startsWith("STYLE") || value.startsWith("REGION")
+      ) continue
+      val match = timestampPattern.find(value)
+      if (match != null) {
+        flush()
+        currentTimestamp = formatTimestamp(match.groupValues[1])
+      } else if (value.contains("-->")) {
+        flush()
+      } else {
+        cueText += value
+      }
+    }
+    flush()
+    return output.joinToString("\n")
+  }
+
+  private fun fromJson3(json: String): String {
+    val root = org.json.JSONObject(json)
+    val events = root.optJSONArray("events") ?: return ""
+    val output = mutableListOf<String>()
+    for (i in 0 until events.length()) {
+      val event = events.optJSONObject(i) ?: continue
+      val segments = event.optJSONArray("segs") ?: continue
+      val text = buildString {
+        for (j in 0 until segments.length()) append(segments.optJSONObject(j)?.optString("utf8").orEmpty())
+      }.trim()
+      if (text.isBlank()) continue
+      val seconds = (event.optLong("tStartMs", 0L) / 1000L).coerceAtLeast(0L)
+      val line = "[${formatSeconds(seconds)}] ${cleanText(text)}"
+      if (output.lastOrNull() != line) output += line
+    }
+    return output.joinToString("\n")
+  }
+
+  private fun cleanText(value: String): String =
+    tagPattern.replace(value, "").replace("&amp;", "&").replace("&lt;", "<")
+      .replace("&gt;", ">").replace("&nbsp;", " ").replace(Regex("\\s+"), " ").trim()
+
+  private fun formatTimestamp(value: String): String {
+    val parts = value.split(":").mapNotNull { it.toIntOrNull() }
+    val h = if (parts.size == 3) parts[0] else 0
+    val m = if (parts.size == 3) parts[1] else parts[0]
+    val s = parts.last()
+    return if (h > 0) "%02d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+  }
+
+  private fun formatSeconds(total: Long): String {
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) "%02d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+  }
+}

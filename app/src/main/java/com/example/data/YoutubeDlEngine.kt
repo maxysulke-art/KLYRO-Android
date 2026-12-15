@@ -5,14 +5,17 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.provider.MediaStore
 import android.os.SystemClock
+import android.provider.MediaStore
 import com.example.model.DownloadMetrics
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.UUID
 
 data class ExportResult(
@@ -25,17 +28,15 @@ data class ExportResult(
 
 object YoutubeDlEngine {
   const val CONCURRENT_FRAGMENTS = 4
+  private const val CAPTION_RETRY_DELAY_MS = 1_500L
 
   fun initialize(context: Context) {
     YoutubeDL.init(context.applicationContext)
     FFmpeg.init(context.applicationContext)
   }
 
-  fun download720p(
-    context: Context,
-    url: String,
-    onLog: (String) -> Unit
-  ): ExportResult = download(context, url, null, null, onLog)
+  fun download720p(context: Context, url: String, onLog: (String) -> Unit): ExportResult =
+    download(context, url, null, null, onLog)
 
   fun downloadClip(
     context: Context,
@@ -81,11 +82,7 @@ object YoutubeDlEngine {
     val startedAt = SystemClock.elapsedRealtime()
     try {
       onLog("Starting yt-dlp; concurrent fragments = $CONCURRENT_FRAGMENTS.")
-      YoutubeDL.execute(
-        request,
-        UUID.randomUUID().toString(),
-        true
-      ) { progress, eta, line ->
+      YoutubeDL.execute(request, UUID.randomUUID().toString(), true) { progress, eta, line ->
         if (line.isNotBlank()) onLog(line.trim())
         if (progress >= 0f) onLog("Progress: ${progress.toInt()}% · ETA ${eta}s")
       }
@@ -109,57 +106,230 @@ object YoutubeDlEngine {
     }
   }
 
+  /**
+   * Fetches one explicitly selected language. "auto" means the video's detected original language.
+   * Manual subtitles are attempted first, then auto-generated captions. No wildcard language
+   * selector is ever sent to yt-dlp.
+   */
   fun fetchTranscript(
     context: Context,
     url: String,
+    requestedLanguage: String = "auto",
     onLog: (String) -> Unit
   ): String {
     require(url.startsWith("https://") || url.startsWith("http://")) {
       "Enter a valid video URL."
     }
+    require(requestedLanguage in setOf("auto", "en", "hi")) { "Choose Original, English, or Hindi." }
+
     val workDir = File(context.cacheDir, "klyro-captions-${UUID.randomUUID()}")
     if (!workDir.mkdirs()) throw IOException("Could not create a temporary captions folder.")
-    val template = File(workDir, "%(title).160B [%(id)s].%(ext)s").absolutePath
-
-    fun requestCaptions(auto: Boolean) {
-      val request = YoutubeDLRequest(url)
-        .addOption("--no-playlist")
-        .addOption("--skip-download")
-        .addOption("--sub-langs", "all")
-        .addOption("--sub-format", "vtt/best")
-        .addOption("-o", template)
-      if (auto) request.addOption("--write-auto-subs") else request.addOption("--write-subs")
-      onLog(if (auto) "Trying auto-generated captions." else "Checking manual captions first.")
-      YoutubeDL.execute(request, UUID.randomUUID().toString(), true) { _, _, line ->
-        if (line.isNotBlank()) onLog(line.trim())
-      }
-    }
+    val videoId = extractVideoId(url)
+    var rateLimited = false
+    var networkFailure: Exception? = null
 
     try {
-      try {
-        requestCaptions(auto = false)
-      } catch (manualError: Exception) {
-        onLog("Manual captions unavailable: ${manualError.message ?: "request failed"}")
+      val metadata = try {
+        readVideoMetadata(url)
+      } catch (error: Exception) {
+        networkFailure = error
+        onLog("Video language metadata unavailable: ${error.message ?: "network error"}")
+        null
       }
-      var captionFile = workDir.walkTopDown()
-        .filter { it.isFile && it.extension.equals("vtt", ignoreCase = true) }
-        .maxByOrNull { it.lastModified() }
+      val originalLanguage = metadata?.optString("language")?.takeIf {
+        it.isNotBlank() && it != "null"
+      }?.substringBefore('-')?.lowercase()
+      val targetLanguage = when (requestedLanguage) {
+        "en", "hi" -> requestedLanguage
+        else -> originalLanguage ?: "en"
+      }
+      val languages = listOf(targetLanguage).distinct()
+      onLog("Caption language target: $targetLanguage (${if (requestedLanguage == "auto") "detected original" else "selected"}).")
 
-      if (captionFile == null) {
-        onLog("No manual VTT captions found; falling back to auto-generated captions.")
-        workDir.listFiles()?.forEach { it.deleteRecursively() }
-        requestCaptions(auto = true)
-        captionFile = workDir.walkTopDown()
-          .filter { it.isFile && it.extension.equals("vtt", ignoreCase = true) }
-          .maxByOrNull { it.lastModified() }
+      for (language in languages) {
+        val manual = runYtDlpCaptionRequest(
+          url, workDir, language, auto = false, onLog = onLog
+        ) { rateLimited = true }
+        if (!manual.isNullOrBlank()) return TranscriptFormatter.fromCaptionFile(manual)
+
+        val automatic = runYtDlpCaptionRequest(
+          url, workDir, language, auto = true, onLog = onLog
+        ) { rateLimited = true }
+        if (!automatic.isNullOrBlank()) return TranscriptFormatter.fromCaptionFile(automatic)
       }
 
-      val file = captionFile ?: throw IOException("No downloadable manual or auto-generated captions were found.")
-      return file.readText(Charsets.UTF_8).takeIf { it.isNotBlank() }
-        ?: throw IOException("The captions file was empty.")
+      onLog("yt-dlp did not produce a caption file; checking available caption tracks.")
+      val fallbackLanguages = listOf(targetLanguage, originalLanguage, "en", "hi")
+        .filterNotNull().distinct()
+      val trackText = metadata?.let { fetchMetadataCaptionTrack(it, fallbackLanguages, onLog) }
+      if (!trackText.isNullOrBlank()) return trackText
+
+      if (videoId != null) {
+        for (language in fallbackLanguages) {
+          try {
+            val timedText = fetchTimedText(videoId, language)
+            if (!timedText.isNullOrBlank()) {
+              val formatted = TranscriptFormatter.fromCaptionFile(timedText)
+              if (formatted.isNotBlank()) {
+                onLog("Caption track recovered through YouTube timedtext ($language).")
+                return formatted
+              }
+            }
+          } catch (error: Exception) {
+            if (isRateLimit(error)) rateLimited = true
+            networkFailure = error
+            onLog("Timedtext lookup for $language failed: ${error.message ?: "network error"}")
+          }
+        }
+      }
+
+      if (rateLimited) {
+        throw IOException("YouTube rate-limited the caption request (HTTP 429). No caption track could be recovered. Wait before trying again.")
+      }
+      if (networkFailure != null && metadata == null) {
+        throw IOException("Could not check captions because of a network error: ${networkFailure.message ?: "connection failed"}. Please retry when the connection is stable.")
+      }
+      throw IOException("No captions are available for this video in the selected, original, English, or Hindi language.")
     } finally {
       workDir.deleteRecursively()
     }
+  }
+
+  private fun readVideoMetadata(url: String): JSONObject {
+    val request = YoutubeDLRequest(url)
+      .addOption("--no-playlist")
+      .addOption("--skip-download")
+      .addOption("--dump-single-json")
+      .addOption("--no-warnings")
+    val output = YoutubeDL.execute(request, UUID.randomUUID().toString(), true).out
+    val jsonStart = output.indexOf('{')
+    if (jsonStart < 0) throw IOException("yt-dlp returned no video metadata.")
+    return JSONObject(output.substring(jsonStart))
+  }
+
+  private fun runYtDlpCaptionRequest(
+    url: String,
+    workDir: File,
+    language: String,
+    auto: Boolean,
+    onLog: (String) -> Unit,
+    onRateLimit: () -> Unit
+  ): String? {
+    repeat(2) { attempt ->
+      workDir.listFiles()?.forEach { it.deleteRecursively() }
+      val template = File(workDir, "%(title).120B [%(id)s].%(ext)s").absolutePath
+      val request = YoutubeDLRequest(url)
+        .addOption("--no-playlist")
+        .addOption("--skip-download")
+        .addOption("--sub-langs", language)
+        .addOption("--sub-format", "vtt/best")
+        .addOption("-o", template)
+        .addOption("--write-subs")
+      if (auto) request.addOption("--write-auto-subs")
+
+      onLog(if (auto) "Trying auto-generated $language captions." else "Trying manual $language subtitles.")
+      try {
+        YoutubeDL.execute(request, UUID.randomUUID().toString(), true) { _, _, line ->
+          if (line.isNotBlank()) onLog(line.trim())
+        }
+      } catch (error: Exception) {
+        if (isRateLimit(error)) {
+          onRateLimit()
+          onLog("HTTP 429 received; ${if (attempt == 0) "waiting briefly before one retry." else "retry also rate-limited."}")
+          if (attempt == 0) {
+            Thread.sleep(CAPTION_RETRY_DELAY_MS)
+            return@repeat
+          }
+        } else {
+          onLog("Caption request failed: ${error.message ?: error.javaClass.simpleName}")
+        }
+      }
+      val caption = workDir.walkTopDown()
+        .filter { it.isFile && it.extension.lowercase() in setOf("vtt", "srt", "ttml", "srv3") }
+        .maxByOrNull { it.lastModified() }
+      if (caption != null) {
+        val text = caption.readText(Charsets.UTF_8)
+        if (text.isNotBlank()) return text
+      }
+    }
+    return null
+  }
+
+  private fun fetchMetadataCaptionTrack(
+    metadata: JSONObject,
+    languages: List<String>,
+    onLog: (String) -> Unit
+  ): String? {
+    val trackGroups = listOf(metadata.optJSONObject("subtitles"), metadata.optJSONObject("automatic_captions"))
+    for (language in languages) {
+      for (group in trackGroups) {
+        val tracks = group?.optJSONArray(language) ?: continue
+        for (index in 0 until tracks.length()) {
+          val track = tracks.optJSONObject(index) ?: continue
+          val trackUrl = track.optString("url").takeIf { it.startsWith("https://") } ?: continue
+          try {
+            val content = httpGet(ensureVttFormat(trackUrl))
+            if (content.isNotBlank()) {
+              onLog("Recovered $language caption track from yt-dlp track metadata.")
+              return TranscriptFormatter.fromCaptionFile(content)
+            }
+          } catch (error: Exception) {
+            onLog("Caption track URL failed: ${error.message ?: "network error"}")
+          }
+        }
+      }
+    }
+    return null
+  }
+
+  private fun fetchTimedText(videoId: String, language: String): String? {
+    val encodedId = java.net.URLEncoder.encode(videoId, "UTF-8")
+    val encodedLanguage = java.net.URLEncoder.encode(language, "UTF-8")
+    val url = "https://www.youtube.com/api/timedtext?v=$encodedId&lang=$encodedLanguage&fmt=vtt"
+    return httpGet(url).takeIf { it.isNotBlank() }
+  }
+
+  private fun ensureVttFormat(trackUrl: String): String =
+    if (trackUrl.contains("fmt=")) trackUrl.replace(Regex("fmt=[^&]+"), "fmt=vtt")
+    else trackUrl + if (trackUrl.contains("?")) "&fmt=vtt" else "?fmt=vtt"
+
+  private fun httpGet(url: String): String {
+    repeat(2) { attempt ->
+      val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 10_000
+        readTimeout = 15_000
+        setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+      }
+      try {
+        val code = connection.responseCode
+        if (code == HttpURLConnection.HTTP_TOO_MANY_REQUESTS && attempt == 0) {
+          Thread.sleep(CAPTION_RETRY_DELAY_MS)
+          return@repeat
+        }
+        if (code !in 200..299) throw IOException("HTTP $code")
+        return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+      } finally {
+        connection.disconnect()
+      }
+    }
+    throw IOException("HTTP 429")
+  }
+
+  private fun isRateLimit(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.any {
+      val message = it.message.orEmpty()
+      message.contains("429") || message.contains("Too Many Requests", ignoreCase = true)
+    }
+
+  private fun extractVideoId(url: String): String? {
+    val patterns = listOf(
+      Regex("[?&]v=([A-Za-z0-9_-]{6,})"),
+      Regex("youtu\\.be/([A-Za-z0-9_-]{6,})"),
+      Regex("/shorts/([A-Za-z0-9_-]{6,})"),
+      Regex("/embed/([A-Za-z0-9_-]{6,})")
+    )
+    return patterns.firstNotNullOfOrNull { it.find(url)?.groupValues?.getOrNull(1) }
   }
 
   fun updateEngine(context: Context): Pair<String, String> {
