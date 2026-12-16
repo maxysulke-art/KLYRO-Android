@@ -262,12 +262,12 @@ class SmartBulkClipWorker(
               .addOption("-f", "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best")
               .addOption("--merge-output-format", "mp4")
               .addOption("-o", File(folder, "source.%(ext)s").absolutePath)
-            setProgress(Data.Builder().putString("stage", "Downloading source video").putInt("done", index).putInt("total", clips.size).putInt("clipIndex", index + 1).putString("clipLabel", clip.label).putString("clipStart", clip.startSeconds.toString()).putString("clipEnd", clip.endSeconds.toString()).putString("clipAudio", clip.audioMode).putInt("downloadProgress", 0).putString("downloadLine", "Starting source download…").build())
+            setProgress(Data.Builder().putString("stage", "Downloading source video").putInt("done", completed).putInt("total", clips.size).putInt("clipIndex", index + 1).putString("clipLabel", clip.label).putString("clipStart", clip.startSeconds.toString()).putString("clipEnd", clip.endSeconds.toString()).putString("clipAudio", clip.audioMode).putInt("downloadProgress", 0).putString("downloadLine", "Starting source download…").build())
             val processId = "klyro-clip-source-${UUID.randomUUID()}"
             executeTracked(request, processId) { progress, eta, line ->
               if (line.isNotBlank()) { recentOutput += line.trim(); if (recentOutput.size > 20) recentOutput.removeAt(0) }
               setProgressAsync(Data.Builder().putString("stage", "Downloading source video")
-                .putInt("done", index).putInt("total", clips.size).putInt("clipIndex", index + 1)
+                .putInt("done", completed).putInt("total", clips.size).putInt("clipIndex", index + 1)
                 .putString("clipLabel", clip.label).putString("clipStart", clip.startSeconds.toString())
                 .putString("clipEnd", clip.endSeconds.toString()).putString("clipAudio", clip.audioMode)
                 .putInt("downloadProgress", progress.toInt().coerceIn(0, 100))
@@ -283,7 +283,7 @@ class SmartBulkClipWorker(
             .putInt("renderProgress", 0).putString("errors", errors.joinToString("\n")).build())
           transformClip(applicationContext, source, output, clip) { percent ->
             setProgressAsync(Data.Builder().putString("stage", "Rendering 9:16 video")
-              .putInt("done", index).putInt("total", clips.size).putInt("clipIndex", index + 1)
+              .putInt("done", completed).putInt("total", clips.size).putInt("clipIndex", index + 1)
               .putString("clipLabel", clip.label).putString("clipStart", clip.startSeconds.toString())
               .putString("clipEnd", clip.endSeconds.toString()).putString("clipAudio", clip.audioMode)
               .putInt("renderProgress", percent).build())
