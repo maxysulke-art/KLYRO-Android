@@ -38,11 +38,39 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+      # Maven Central can temporarily return HTTP 429. Gradle's dependency cache is
+      # retained by setup-gradle; retrying lets a transient rate limit recover.
+      - name: Run unit tests (retry transient dependency failures)
+        run: |
+          status=1
+          for attempt in 1 2 3 4; do
+            echo "Unit-test attempt $attempt/4"
+            if ./gradlew --no-configuration-cache testDebugUnitTest --stacktrace; then
+              exit 0
+            else
+              status=$?
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          exit "$status"
 
-      - name: Build arm64 debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Build arm64 debug APK (retry transient dependency failures)
+        run: |
+          status=1
+          for attempt in 1 2 3 4; do
+            echo "APK-build attempt $attempt/4"
+            if ./gradlew --no-configuration-cache assembleDebug --stacktrace; then
+              exit 0
+            else
+              status=$?
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          exit "$status"
 
       - name: Report APK size
         id: apk
