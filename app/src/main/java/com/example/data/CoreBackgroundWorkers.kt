@@ -208,20 +208,20 @@ class SmartBulkClipWorker(
           item.getString("mode"), item.getString("label"), true)
       }
     }.getOrElse { return Result.failure(Data.Builder().putString("error", "Invalid clip queue: ${it.message}").build()) }
-    if (clips.isEmpty()) return Result.failure()
+    if (clips.isEmpty()) return Result.failure(Data.Builder().putString("error", "No clips were selected.").build())
     try { YoutubeDL.init(applicationContext); FFmpeg.init(applicationContext) }
-    catch (error: Exception) { return Result.failure(Data.Builder().putString("error", error.message).build()) }
+    catch (error: Exception) { return Result.failure(Data.Builder().putString("error", exactFailure(error)).build()) }
     setForeground(foregroundInfo(applicationContext, "KLYRO Smart Bulk Clipper", "Preparing clip batch…", 0))
     val root = File(applicationContext.cacheDir, "klyro-clip-batch-${UUID.randomUUID()}")
     val sources = File(root, "sources")
     val rendered = File(root, "clips")
-    if (!sources.mkdirs() || !rendered.mkdirs()) return Result.failure()
+    if (!sources.mkdirs() || !rendered.mkdirs()) { root.deleteRecursively(); return Result.failure(Data.Builder().putString("error", "Could not create temporary clip batch folders.").build()) }
     val sourceByUrl = mutableMapOf<String, File>()
     val errors = mutableListOf<String>()
     var completed = 0
     try {
       clips.forEachIndexed { index, clip ->
-        if (isStopped) return Result.failure()
+        if (isStopped) return Result.failure(Data.Builder().putString("error", "Clip batch was cancelled.").build())
         val overall = index * 100 / clips.size
         setForeground(foregroundInfo(applicationContext, "KLYRO Smart Bulk Clipper",
           "Rendering ${index + 1}/${clips.size}", overall))
@@ -238,6 +238,7 @@ class SmartBulkClipWorker(
               .addOption("-f", "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best")
               .addOption("--merge-output-format", "mp4")
               .addOption("-o", File(folder, "source.%(ext)s").absolutePath)
+            setProgress(Data.Builder().putString("stage", "Downloading source video").putInt("done", index).putInt("total", clips.size).putInt("clipIndex", index + 1).putString("clipLabel", clip.label).putString("clipStart", clip.startSeconds.toString()).putString("clipEnd", clip.endSeconds.toString()).putString("clipAudio", clip.audioMode).putInt("downloadProgress", 0).putString("downloadLine", "Starting source download…").build())
             val processId = "klyro-clip-source-${UUID.randomUUID()}"
             executeTracked(request, processId) { progress, eta, line ->
               setProgressAsync(Data.Builder().putString("stage", "Downloading source video")
@@ -277,7 +278,6 @@ class SmartBulkClipWorker(
         }
       }
       if (!archive.isFile || archive.length() <= 0L) throw IOException("ZIP archive is missing or empty.")
-      if (!archive.isFile || archive.length() <= 0L) throw IOException("ZIP creation failed: archive is empty.")
       val archivePath = publishOutput(applicationContext, archive, "application/zip", CLIP_EXPORT_FOLDER)
       val summary = "Rendered $completed of ${clips.size} clips. ZIP saved to Movies/KLYRO_Exports/Smartly clipped/."
       val result = Data.Builder().putString("summary", summary).putString("archive", archivePath)
