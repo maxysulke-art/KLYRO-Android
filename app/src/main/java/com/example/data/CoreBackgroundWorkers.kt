@@ -248,7 +248,7 @@ class SmartBulkClipWorker(
         val overall = index * 100 / clips.size
         setForeground(foregroundInfo(applicationContext, "KLYRO Smart Bulk Clipper",
           "Rendering ${index + 1}/${clips.size}", overall))
-        setProgress(Data.Builder().putString("stage", "Preparing clip").putInt("done", index).putInt("total", clips.size)
+        setProgress(Data.Builder().putString("stage", "Preparing clip").putInt("done", completed).putInt("total", clips.size)
           .putInt("clipIndex", index + 1).putString("clipLabel", clip.label)
           .putString("clipStart", clip.startSeconds.toString()).putString("clipEnd", clip.endSeconds.toString())
           .putString("clipAudio", clip.audioMode).build())
@@ -276,6 +276,11 @@ class SmartBulkClipWorker(
             findDownloadedMedia(folder)
           }
           val output = File(rendered, "${(index + 1).toString().padStart(3, '0')}_${safeName(clip.label)}.mp4")
+          setProgress(Data.Builder().putString("stage", "Rendering 9:16 video")
+            .putInt("done", completed).putInt("total", clips.size).putInt("clipIndex", index + 1)
+            .putString("clipLabel", clip.label).putString("clipStart", clip.startSeconds.toString())
+            .putString("clipEnd", clip.endSeconds.toString()).putString("clipAudio", clip.audioMode)
+            .putInt("renderProgress", 0).putString("errors", errors.joinToString("\n")).build())
           transformClip(applicationContext, source, output, clip) { percent ->
             setProgressAsync(Data.Builder().putString("stage", "Rendering 9:16 video")
               .putInt("done", index).putInt("total", clips.size).putInt("clipIndex", index + 1)
@@ -289,7 +294,12 @@ class SmartBulkClipWorker(
         } catch (cancelled: CancellationException) {
           throw cancelled
         } catch (error: Exception) {
-          errors += "${clip.label}: ${failureWithDiagnostics(error, recentOutput)}"
+          val detail = failureWithDiagnostics(error, recentOutput)
+          errors += "${clip.label}: $detail"
+          setProgress(Data.Builder().putString("stage", "Clip failed · continuing batch")
+            .putInt("done", completed).putInt("total", clips.size).putInt("clipIndex", index + 1)
+            .putString("clipLabel", clip.label).putString("error", detail)
+            .putString("errors", errors.joinToString("\n")).build())
         }
       }
       if (completed == 0) return Result.failure(Data.Builder()
