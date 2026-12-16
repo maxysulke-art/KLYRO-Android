@@ -210,7 +210,6 @@ private fun SmartBulkClipperCoreScreen() {
             val total = data.getInt("total", 0)
             if (total > 0) append("\nRendered: $done / $total")
             val index = data.getInt("clipIndex", 0)
-            val total = data.getInt("total", 0)
             val label = data.getString("clipLabel").orEmpty()
             if (index > 0) append("\nClip $index/$total · $label")
             val start = data.getString("clipStart")
