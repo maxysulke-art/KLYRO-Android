@@ -133,15 +133,26 @@ private fun publishOutput(context: Context, file: File, mime: String, relativeFo
       throw IOException("Export verification failed: ${destination.absolutePath}")
     return destination.absolutePath
   }
+  // MediaStore.Files is a generic collection and modern Android restricts its
+  // non-media entries to Download/Documents. Use the typed video collection for
+  // MP4s in Movies, and Downloads for ZIP archives.
+  val isVideo = mime.startsWith("video/")
+  val primaryDirectory = if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_DOWNLOADS
+  val exportFolder = if (isVideo) relativeFolder else relativeFolder
+  val collection = if (isVideo) {
+    MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+  } else {
+    MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL)
+  }
   val values = ContentValues().apply {
     put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
     put(MediaStore.MediaColumns.MIME_TYPE, mime)
-    put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/${relativeFolder}/")
+    put(MediaStore.MediaColumns.RELATIVE_PATH, "$primaryDirectory/$exportFolder/")
     put(MediaStore.MediaColumns.IS_PENDING, 1)
   }
   val resolver = context.contentResolver
-  val uri = resolver.insert(MediaStore.Files.getContentUri("external"), values)
-    ?: throw IOException("Android could not create ${file.name} in Movies/${relativeFolder}/.")
+  val uri = resolver.insert(collection, values)
+    ?: throw IOException("Android could not create ${file.name} in $primaryDirectory/$exportFolder/.")
   try {
     val copied = resolver.openOutputStream(uri, "w")?.use { output ->
       file.inputStream().use { it.copyTo(output) }
@@ -153,7 +164,7 @@ private fun publishOutput(context: Context, file: File, mime: String, relativeFo
       if (cursor.moveToFirst()) cursor.getLong(0) else 0L
     } ?: 0L
     if (size <= 0L || size != file.length()) throw IOException("Saved file verification failed for ${file.name}: $size bytes.")
-    return "Movies/${relativeFolder}/${file.name}"
+    return "$primaryDirectory/$exportFolder/${file.name}"
   } catch (error: Exception) {
     resolver.delete(uri, null, null)
     throw error
@@ -316,7 +327,7 @@ class SmartBulkClipWorker(
       }
       if (!archive.isFile || archive.length() <= 0L) throw IOException("ZIP archive is missing or empty.")
       val archivePath = publishOutput(applicationContext, archive, "application/zip", CLIP_EXPORT_FOLDER)
-      val summary = "Rendered $completed of ${clips.size} clips. ZIP saved to Movies/KLYRO_Exports/Smartly clipped/."
+      val summary = "Rendered $completed of ${clips.size} clips. ZIP saved to Download/KLYRO_Exports/Smartly clipped/."
       val result = Data.Builder().putString("summary", summary).putString("archive", archivePath)
         .putString("errors", errors.joinToString("\n")).putInt("completed", completed)
         .putInt("failed", clips.size - completed).build()

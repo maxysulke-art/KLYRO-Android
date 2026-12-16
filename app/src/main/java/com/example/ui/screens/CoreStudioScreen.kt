@@ -143,11 +143,25 @@ private fun BulkDownloaderCoreScreen() {
       label = { Text("YouTube / Shorts URL") }, placeholder = { Text("https://youtu.be/…") }, singleLine = true)
     Text("Video quality", style = MaterialTheme.typography.titleMedium)
     listOf(listOf("2160p", "1440p", "1080p", "720p"), listOf("480p", "360p", "240p")).forEach { rowOptions ->
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         rowOptions.forEach { option ->
-          Row {
-            RadioButton(selected = quality == option, onClick = { quality = option }, enabled = !busy)
-            Text(option, modifier = Modifier.padding(top = 12.dp))
+          Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+          ) {
+            RadioButton(
+              selected = quality == option,
+              onClick = { quality = option },
+              enabled = !busy,
+              modifier = Modifier.size(32.dp),
+            )
+            Text(
+              option,
+              maxLines = 1,
+              softWrap = false,
+              modifier = Modifier.padding(start = 2.dp),
+              style = MaterialTheme.typography.labelMedium,
+            )
           }
         }
       }
@@ -172,7 +186,7 @@ private fun BulkDownloaderCoreScreen() {
         if (savedPath.isNotBlank()) Text("Saved path: $savedPath", style = MaterialTheme.typography.bodySmall)
       }
     }
-    Text("Completed videos are verified and saved to Movies/KLYRO_Exports/.", style = MaterialTheme.typography.bodySmall)
+    Text("Completed videos are verified and saved to Movies/KLYRO_Exports/. ZIP archives use Download/KLYRO_Exports/Smartly clipped/ because Android restricts non-media files in Movies.", style = MaterialTheme.typography.bodySmall)
   }
 }
 
@@ -287,6 +301,6 @@ private fun SmartBulkClipperCoreScreen() {
       }
     }
     if (savedPath.isNotBlank()) Text("Verified saved path: $savedPath", style = MaterialTheme.typography.bodySmall)
-    Text("Source videos are downloaded once per URL. Finished ZIPs are verified and saved to Movies/KLYRO_Exports/Smartly clipped/.", style = MaterialTheme.typography.bodySmall)
+    Text("Source videos are downloaded once per URL. MP4 clips are saved in Movies; ZIP archives are verified in Download/KLYRO_Exports/Smartly clipped/.", style = MaterialTheme.typography.bodySmall)
   }
 }
