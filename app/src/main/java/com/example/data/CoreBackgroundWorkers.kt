@@ -319,7 +319,7 @@ class SmartBulkClipWorker(
       setProgress(Data.Builder().putString("stage", "Failed").putInt("done", completed)
         .putInt("total", clips.size).putString("error", message).build())
       return Result.failure(Data.Builder().putString("summary", "Smart clipping failed.")
-        .putString("error", message).putString("errors", errors.joinToString("\\n")).build())
+        .putString("error", message).putString("errors", errors.joinToString("\n")).build())
     } finally {
       root.deleteRecursively()
     }
