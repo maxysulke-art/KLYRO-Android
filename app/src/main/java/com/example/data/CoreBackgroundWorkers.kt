@@ -43,6 +43,11 @@ import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.await
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
@@ -63,21 +68,26 @@ private suspend fun executeTracked(
   processId: String,
   onProgress: (Float, Long, String) -> Unit
 ) {
-  try {
-    withContext(Dispatchers.IO) {
-      withTimeout(SOURCE_TIMEOUT_MS) {
-        YoutubeDL.execute(request, processId, true) { progress, eta, line -> onProgress(progress, eta, line) }
-      }
+  val processJob = CoroutineScope(currentCoroutineContext()).async(Dispatchers.IO) {
+    YoutubeDL.execute(request, processId, true) { progress, eta, line ->
+      onProgress(progress, eta, line)
     }
-  } catch (error: TimeoutCancellationException) {
+  }
+  try {
+    withTimeout(SOURCE_TIMEOUT_MS) { processJob.await() }
+  } catch (timeout: TimeoutCancellationException) {
     runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
-    throw IOException("yt-dlp timed out after 120 minutes; the process was stopped.", error)
+    processJob.cancel()
+    throw IOException("yt-dlp timed out after 120 minutes; the process was stopped.", timeout)
+  } catch (cancelled: CancellationException) {
+    runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
+    processJob.cancel()
+    throw cancelled
   } catch (error: Exception) {
     runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
     throw IOException("yt-dlp failed: ${exactFailure(error)}", error)
   }
 }
-
 
 private fun createJobNotification(context: Context, title: String, message: String, progress: Int): Notification {
   val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
