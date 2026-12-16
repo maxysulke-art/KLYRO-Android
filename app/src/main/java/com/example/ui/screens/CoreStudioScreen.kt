@@ -185,6 +185,7 @@ private fun SmartBulkClipperCoreScreen() {
   var running by remember { mutableStateOf(false) }
   var workStatus by remember { mutableStateOf("") }
   var savedPath by remember { mutableStateOf("") }
+  var liveErrors by remember { mutableStateOf("") }
   val clips = remember { mutableStateListOf<ClipSpec>() }
 
   LaunchedEffect(Unit) {
@@ -204,6 +205,10 @@ private fun SmartBulkClipperCoreScreen() {
           }
           savedPath = data.getString("savedPath") ?: data.getString("archive").orEmpty()
         } else {
+          data.getString("errors")?.takeIf(String::isNotBlank)?.let { liveErrors = it }
+          data.getString("error")?.takeIf(String::isNotBlank)?.let { latest ->
+            if (!liveErrors.contains(latest)) liveErrors = listOf(liveErrors, latest).filter(String::isNotBlank).joinToString("\n")
+          }
           workStatus = buildString {
             append(data.getString("stage") ?: info.state.name)
             val done = data.getInt("done", 0)
@@ -221,6 +226,7 @@ private fun SmartBulkClipperCoreScreen() {
             if (render >= 0) append("\nRender: $render%")
             data.getString("downloadLine")?.takeIf(String::isNotBlank)?.let { append("\n").append(it) }
             data.getString("error")?.takeIf(String::isNotBlank)?.let { append("\nERROR: ").append(it) }
+            liveErrors.takeIf(String::isNotBlank)?.let { append("\nClip errors:\n").append(it) }
           }
         }
       }
@@ -273,6 +279,7 @@ private fun SmartBulkClipperCoreScreen() {
       WorkManager.getInstance(context).enqueueUniqueWork("klyro-smart-clipper", ExistingWorkPolicy.REPLACE, request)
       workStatus = "Batch submitted · ${selected.size} clips."
       savedPath = ""
+      liveErrors = ""
     }, modifier = Modifier.fillMaxWidth()) { Text(if (running) "Batch running…" else "Start smart clipping") }
     if (workStatus.isNotBlank()) {
       Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceVariant) {
