@@ -97,62 +97,80 @@ fun CoreStudioScreen() {
 @Composable
 private fun BulkDownloaderCoreScreen() {
   val context = LocalContext.current
-  var links by remember { mutableStateOf("") }
-  var quality by remember { mutableStateOf("720p") }
-  var status by remember { mutableStateOf("Paste one YouTube or Shorts URL per line.") }
+  var url by remember { mutableStateOf("") }
+  var quality by remember { mutableStateOf("1080p") }
+  var status by remember { mutableStateOf("Paste one YouTube or Shorts URL.") }
   var progress by remember { mutableStateOf("") }
+  var savedPath by remember { mutableStateOf("") }
   var busy by remember { mutableStateOf(false) }
 
   LaunchedEffect(Unit) {
     val manager = WorkManager.getInstance(context)
     while (true) {
-      val info = runCatching { manager.getWorkInfosForUniqueWork("klyro-bulk-download").get().firstOrNull() }.getOrNull()
+      val info = runCatching { manager.getWorkInfosForUniqueWork("klyro-single-download").get().firstOrNull() }.getOrNull()
       if (info != null) {
         busy = info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED
-        val data = if (info.state == WorkInfo.State.SUCCEEDED || info.state == WorkInfo.State.FAILED) info.outputData else info.progress
-        progress = if (info.state.isFinished) listOfNotNull(data.getString("summary"), data.getString("results"), data.getString("failures")).filter(String::isNotBlank).joinToString("\n") else if (info.state == WorkInfo.State.RUNNING) {
-          "Processed ${data.getInt("done", 0)} / ${data.getInt("total", 0)} · ${data.getString("current").orEmpty()}"
-        } else info.state.name
-        if (info.state.isFinished) status = progress
+        val data = if (info.state.isFinished) info.outputData else info.progress
+        if (info.state.isFinished) {
+          status = when (info.state) {
+            WorkInfo.State.SUCCEEDED -> data.getString("summary") ?: "Download complete."
+            WorkInfo.State.FAILED -> "Download failed: ${data.getString("error") ?: "No error details were returned."}"
+            WorkInfo.State.CANCELLED -> "Download cancelled."
+            else -> info.state.name
+          }
+          savedPath = data.getString("savedPath").orEmpty()
+          progress = ""
+        } else {
+          status = data.getString("stage") ?: "Queued"
+          progress = buildString {
+            append(data.getString("downloadLine").orEmpty())
+            val percent = data.getInt("downloadProgress", -1)
+            if (percent >= 0) append(if (isNotEmpty()) "\n" else "").append("Download: $percent%")
+          }
+        }
       }
-      delay(900)
+      delay(800)
     }
   }
 
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp)) {
-    Text("Bulk Downloader", style = MaterialTheme.typography.headlineSmall)
-    Text("Sequential queue · background processing · per-link failure isolation", style = MaterialTheme.typography.bodySmall)
-    OutlinedTextField(value = links, onValueChange = { links = it }, modifier = Modifier.fillMaxWidth(),
-      label = { Text("YouTube / Shorts links") }, placeholder = { Text("Paste multiple links, one per line") }, minLines = 5)
-    Text("Quality", style = MaterialTheme.typography.titleMedium)
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      listOf("1080p", "720p", "Audio").forEach { option ->
-        Row {
-          RadioButton(selected = quality == option, onClick = { quality = option })
-          Text(option, modifier = Modifier.padding(top = 12.dp))
+    Text("Downloader", style = MaterialTheme.typography.headlineSmall)
+    Text("Single video · 4K to 240p · closest available resolution fallback", style = MaterialTheme.typography.bodySmall)
+    OutlinedTextField(value = url, onValueChange = { url = it }, modifier = Modifier.fillMaxWidth(),
+      label = { Text("YouTube / Shorts URL") }, placeholder = { Text("https://youtu.be/…") }, singleLine = true)
+    Text("Video quality", style = MaterialTheme.typography.titleMedium)
+    listOf(listOf("2160p", "1440p", "1080p", "720p"), listOf("480p", "360p", "240p")).forEach { rowOptions ->
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        rowOptions.forEach { option ->
+          Row {
+            RadioButton(selected = quality == option, onClick = { quality = option }, enabled = !busy)
+            Text(option, modifier = Modifier.padding(top = 12.dp))
+          }
         }
       }
     }
-    Button(enabled = !busy && links.isNotBlank(), onClick = {
-      val urls = links.lines().map(String::trim).filter(String::isNotBlank)
-      if (urls.size > 50) { status = "Maximum queue size is 50 links."; return@Button }
-      if (urls.any { !it.startsWith("https://") && !it.startsWith("http://") }) {
-        status = "Every line must be an HTTP(S) URL."; return@Button
+    Button(enabled = !busy && url.isNotBlank(), onClick = {
+      val cleanUrl = url.trim()
+      if (!cleanUrl.startsWith("https://") && !cleanUrl.startsWith("http://")) {
+        status = "Enter a valid HTTP(S) URL."
+        return@Button
       }
       val request = OneTimeWorkRequestBuilder<BulkDownloadWorker>()
-        .setInputData(Data.Builder().putString("urls", urls.joinToString("\n")).putString("quality", quality).build()).build()
-      WorkManager.getInstance(context).enqueueUniqueWork("klyro-bulk-download", ExistingWorkPolicy.REPLACE, request)
-      status = "Queue submitted · ${urls.size} items."
-    }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Queue running…" else "Start queue") }
+        .setInputData(Data.Builder().putString("url", cleanUrl).putString("quality", quality).build()).build()
+      WorkManager.getInstance(context).enqueueUniqueWork("klyro-single-download", ExistingWorkPolicy.REPLACE, request)
+      status = "Download queued · $quality"
+      progress = ""
+      savedPath = ""
+    }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Downloading…" else "Download video") }
     Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceVariant) {
-      Column(Modifier.padding(14.dp)) {
+      Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(status, style = MaterialTheme.typography.bodyMedium)
         if (progress.isNotBlank()) Text(progress, style = MaterialTheme.typography.bodySmall)
+        if (savedPath.isNotBlank()) Text("Saved path: $savedPath", style = MaterialTheme.typography.bodySmall)
       }
     }
-    Text("Downloads are saved to Movies/KLYRO_Exports. Failed links are reported without stopping later items.",
-      style = MaterialTheme.typography.bodySmall)
+    Text("Completed videos are verified and saved to Movies/KLYRO_Exports/.", style = MaterialTheme.typography.bodySmall)
   }
 }
 
@@ -164,6 +182,7 @@ private fun SmartBulkClipperCoreScreen() {
   var parseStatus by remember { mutableStateOf("Paste ranked clip lines to build your batch.") }
   var running by remember { mutableStateOf(false) }
   var workStatus by remember { mutableStateOf("") }
+  var savedPath by remember { mutableStateOf("") }
   val clips = remember { mutableStateListOf<ClipSpec>() }
 
   LaunchedEffect(Unit) {
@@ -173,11 +192,35 @@ private fun SmartBulkClipperCoreScreen() {
       if (info != null) {
         running = info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED
         val data = if (info.state.isFinished) info.outputData else info.progress
-        workStatus = if (info.state.isFinished) listOfNotNull(data.getString("summary"), data.getString("errors"), data.getString("archive"), data.getString("error")).filter(String::isNotBlank).joinToString("\n") else if (info.state == WorkInfo.State.RUNNING) {
-          "Rendered ${data.getInt("done", 0)} / ${data.getInt("total", 0)} · ${data.getString("current").orEmpty()}"
-        } else info.state.name
+        if (info.state.isFinished) {
+          workStatus = when (info.state) {
+            WorkInfo.State.SUCCEEDED -> listOfNotNull(data.getString("summary"), data.getString("errors"))
+              .filter(String::isNotBlank).joinToString("\n")
+            WorkInfo.State.FAILED -> "FAILED: ${data.getString("error") ?: data.getString("errors") ?: "No error details were returned."}"
+            WorkInfo.State.CANCELLED -> "Batch cancelled."
+            else -> info.state.name
+          }
+          savedPath = data.getString("savedPath") ?: data.getString("archive").orEmpty()
+        } else {
+          workStatus = buildString {
+            append(data.getString("stage") ?: info.state.name)
+            val index = data.getInt("clipIndex", 0)
+            val total = data.getInt("total", 0)
+            val label = data.getString("clipLabel").orEmpty()
+            if (index > 0) append("\nClip $index/$total · $label")
+            val start = data.getString("clipStart")
+            val end = data.getString("clipEnd")
+            if (!start.isNullOrBlank() && !end.isNullOrBlank()) append("\nRange: $start–$end sec · ").append(data.getString("clipAudio").orEmpty())
+            val download = data.getInt("downloadProgress", -1)
+            if (download >= 0) append("\nDownload: $download%")
+            val render = data.getInt("renderProgress", -1)
+            if (render >= 0) append("\nRender: $render%")
+            data.getString("downloadLine")?.takeIf(String::isNotBlank)?.let { append("\n").append(it) }
+            data.getString("error")?.takeIf(String::isNotBlank)?.let { append("\nERROR: ").append(it) }
+          }
+        }
       }
-      delay(900)
+      delay(800)
     }
   }
 
@@ -195,12 +238,12 @@ private fun SmartBulkClipperCoreScreen() {
         append("${result.clips.size} valid clips")
         if (result.errors.isNotEmpty()) append(" · ${result.errors.size} line errors:\n").append(result.errors.joinToString("\n"))
       }
-    }, modifier = Modifier.fillMaxWidth()) { Text("Parse clip list") }
+    }, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text("Parse clip list") }
     Text(parseStatus, style = MaterialTheme.typography.bodySmall)
     clips.forEachIndexed { index, clip ->
       Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceVariant) {
         Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          Checkbox(checked = clip.selected, onCheckedChange = { clips[index] = clip.copy(selected = it) })
+          Checkbox(checked = clip.selected, onCheckedChange = { clips[index] = clip.copy(selected = it) }, enabled = !running)
           Column(Modifier.weight(1f)) {
             Text(clip.label, style = MaterialTheme.typography.titleSmall)
             Text("${clip.startSeconds}s → ${clip.endSeconds}s · ${clip.audioMode}", style = MaterialTheme.typography.bodySmall)
@@ -210,7 +253,7 @@ private fun SmartBulkClipperCoreScreen() {
       }
     }
     Row {
-      Switch(checked = keepIndividual, onCheckedChange = { keepIndividual = it })
+      Switch(checked = keepIndividual, onCheckedChange = { keepIndividual = it }, enabled = !running)
       Text("Keep individual MP4s beside ZIP", modifier = Modifier.padding(start = 8.dp, top = 12.dp))
     }
     Button(enabled = !running && clips.any { it.selected }, onClick = {
@@ -225,9 +268,14 @@ private fun SmartBulkClipperCoreScreen() {
           .putBoolean("keep_individual", keepIndividual).build()).build()
       WorkManager.getInstance(context).enqueueUniqueWork("klyro-smart-clipper", ExistingWorkPolicy.REPLACE, request)
       workStatus = "Batch submitted · ${selected.size} clips."
+      savedPath = ""
     }, modifier = Modifier.fillMaxWidth()) { Text(if (running) "Batch running…" else "Start smart clipping") }
-    if (workStatus.isNotBlank()) Text(workStatus, style = MaterialTheme.typography.bodyMedium)
-    Text("Sources are downloaded once per unique URL, processed sequentially, and removed from temporary storage after the batch. The ZIP is saved in Movies/KLYRO_Exports.",
-      style = MaterialTheme.typography.bodySmall)
+    if (workStatus.isNotBlank()) {
+      Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceVariant) {
+        Text(workStatus, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)
+      }
+    }
+    if (savedPath.isNotBlank()) Text("Verified saved path: $savedPath", style = MaterialTheme.typography.bodySmall)
+    Text("Source videos are downloaded once per URL. Finished ZIPs are verified and saved to Movies/KLYRO_Exports/Smartly clipped/.", style = MaterialTheme.typography.bodySmall)
   }
 }
