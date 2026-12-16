@@ -23,4 +23,13 @@ class ClipLineParserTest {
     assertTrue(result.clips.isEmpty())
     assertEquals(1, result.errors.size)
   }
+  @Test fun preservesShortsTrackingQueryParametersExactly() {
+    val url = "https://www.youtube.com/shorts/abcdefgh?si=tracking-token"
+    val result = ClipLineParser.parse("$url | 00:14 | 00:26 | KEEP | Query URL")
+
+    assertEquals(1, result.clips.size)
+    assertTrue(result.errors.isEmpty())
+    assertEquals(url, result.clips.single().url)
+  }
+
 }
