@@ -53,12 +53,14 @@ import com.example.model.ClipSpec
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun CoreStudioScreen() {
   var selectedTab by remember { mutableStateOf(0) }
   val tabs = listOf(
-    Triple("Downloader", Icons.Outlined.Download, "Bulk Downloader"),
+    Triple("Downloader", Icons.Outlined.Download, "Single Downloader"),
     Triple("Transcript", Icons.Outlined.Description, "Transcript"),
     Triple("Clipper", Icons.Outlined.ContentCut, "Smart Bulk Clipper")
   )
@@ -107,7 +109,7 @@ private fun BulkDownloaderCoreScreen() {
   LaunchedEffect(Unit) {
     val manager = WorkManager.getInstance(context)
     while (true) {
-      val info = runCatching { manager.getWorkInfosForUniqueWork("klyro-single-download").get().firstOrNull() }.getOrNull()
+      val info = runCatching { withContext(Dispatchers.IO) { manager.getWorkInfosForUniqueWork("klyro-single-download").get().firstOrNull() } }.getOrNull()
       if (info != null) {
         busy = info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED
         val data = if (info.state.isFinished) info.outputData else info.progress
@@ -188,7 +190,7 @@ private fun SmartBulkClipperCoreScreen() {
   LaunchedEffect(Unit) {
     val manager = WorkManager.getInstance(context)
     while (true) {
-      val info = runCatching { manager.getWorkInfosForUniqueWork("klyro-smart-clipper").get().firstOrNull() }.getOrNull()
+      val info = runCatching { withContext(Dispatchers.IO) { manager.getWorkInfosForUniqueWork("klyro-smart-clipper").get().firstOrNull() } }.getOrNull()
       if (info != null) {
         running = info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED
         val data = if (info.state.isFinished) info.outputData else info.progress
@@ -204,6 +206,9 @@ private fun SmartBulkClipperCoreScreen() {
         } else {
           workStatus = buildString {
             append(data.getString("stage") ?: info.state.name)
+            val done = data.getInt("done", 0)
+            val total = data.getInt("total", 0)
+            if (total > 0) append("\nRendered: $done / $total")
             val index = data.getInt("clipIndex", 0)
             val total = data.getInt("total", 0)
             val label = data.getString("clipLabel").orEmpty()
