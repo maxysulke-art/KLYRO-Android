@@ -177,6 +177,7 @@ class BulkDownloadWorker(
     if (url.isBlank() || (!url.startsWith("https://") && !url.startsWith("http://")))
       return Result.failure(Data.Builder().putString("error", "Enter one valid HTTP(S) video URL.").build())
     val work = File(applicationContext.cacheDir, "klyro-single-${UUID.randomUUID()}")
+    val recentOutput = mutableListOf<String>()
     try {
       setForeground(foregroundInfo(applicationContext, "KLYRO Downloader", "Initializing yt-dlp…", 0))
       setProgress(Data.Builder().putString("stage", "Initializing downloader").putString("current", url).build())
@@ -188,7 +189,6 @@ class BulkDownloadWorker(
         .addOption("--merge-output-format", "mp4").addOption("--remux-video", "mp4")
         .addOption("-o", File(work, "%(title).160B [%(id)s].%(ext)s").absolutePath)
       val processId = "klyro-single-${UUID.randomUUID()}"
-      val recentOutput = mutableListOf<String>()
       setProgress(Data.Builder().putString("stage", "Downloading video").putString("current", url).putInt("downloadProgress", 0).build())
       executeTracked(request, processId) { progress, eta, line ->
         if (line.isNotBlank()) { recentOutput += line.trim(); if (recentOutput.size > 20) recentOutput.removeAt(0) }
