@@ -24,6 +24,7 @@ import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.ProgressHolder
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ForegroundInfo
@@ -61,6 +62,15 @@ private const val CLIP_EXPORT_FOLDER = "KLYRO_Exports/Smartly clipped"
 private fun exactFailure(error: Throwable): String =
   generateSequence(error) { it.cause }.mapNotNull { it.message?.trim()?.takeIf(String::isNotBlank) }
     .distinct().joinToString(" <- ").ifBlank { error.javaClass.name }
+
+private fun failureWithDiagnostics(error: Throwable, recentOutput: List<String>): String =
+  buildString {
+    append(exactFailure(error))
+    if (recentOutput.isNotEmpty()) {
+      append("\nRecent yt-dlp output:\n")
+      append(recentOutput.takeLast(20).joinToString("\n"))
+    }
+  }
 
 private suspend fun executeTracked(
   request: YoutubeDLRequest,
@@ -178,8 +188,10 @@ class BulkDownloadWorker(
         .addOption("--merge-output-format", "mp4").addOption("--remux-video", "mp4")
         .addOption("-o", File(work, "%(title).160B [%(id)s].%(ext)s").absolutePath)
       val processId = "klyro-single-${UUID.randomUUID()}"
+      val recentOutput = mutableListOf<String>()
       setProgress(Data.Builder().putString("stage", "Downloading video").putString("current", url).putInt("downloadProgress", 0).build())
       executeTracked(request, processId) { progress, eta, line ->
+        if (line.isNotBlank()) { recentOutput += line.trim(); if (recentOutput.size > 20) recentOutput.removeAt(0) }
         val percent = progress.toInt().coerceIn(0, 100)
         setProgressAsync(Data.Builder().putString("stage", "Downloading video").putString("current", url)
           .putInt("downloadProgress", percent).putString("downloadLine", line.trim().ifBlank { "Downloading · ETA ${eta}s" }).build())
@@ -194,8 +206,10 @@ class BulkDownloadWorker(
       setForeground(foregroundInfo(applicationContext, "KLYRO Downloader", summary, 100))
       return Result.success(Data.Builder().putString("summary", summary).putString("savedPath", path)
         .putString("fileName", output.name).putLong("sizeBytes", output.length()).build())
+    } catch (cancelled: CancellationException) {
+      throw cancelled
     } catch (error: Exception) {
-      val message = exactFailure(error)
+      val message = failureWithDiagnostics(error, recentOutput)
       setProgress(Data.Builder().putString("stage", "Failed").putString("error", message).build())
       return Result.failure(Data.Builder().putString("error", message).build())
     } finally { work.deleteRecursively() }
@@ -238,6 +252,7 @@ class SmartBulkClipWorker(
           .putInt("clipIndex", index + 1).putString("clipLabel", clip.label)
           .putString("clipStart", clip.startSeconds.toString()).putString("clipEnd", clip.endSeconds.toString())
           .putString("clipAudio", clip.audioMode).build())
+        val recentOutput = mutableListOf<String>()
         try {
           val source = sourceByUrl.getOrPut(clip.url) {
             val folder = File(sources, "source-${sourceByUrl.size}")
@@ -250,6 +265,7 @@ class SmartBulkClipWorker(
             setProgress(Data.Builder().putString("stage", "Downloading source video").putInt("done", index).putInt("total", clips.size).putInt("clipIndex", index + 1).putString("clipLabel", clip.label).putString("clipStart", clip.startSeconds.toString()).putString("clipEnd", clip.endSeconds.toString()).putString("clipAudio", clip.audioMode).putInt("downloadProgress", 0).putString("downloadLine", "Starting source download…").build())
             val processId = "klyro-clip-source-${UUID.randomUUID()}"
             executeTracked(request, processId) { progress, eta, line ->
+              if (line.isNotBlank()) { recentOutput += line.trim(); if (recentOutput.size > 20) recentOutput.removeAt(0) }
               setProgressAsync(Data.Builder().putString("stage", "Downloading source video")
                 .putInt("done", index).putInt("total", clips.size).putInt("clipIndex", index + 1)
                 .putString("clipLabel", clip.label).putString("clipStart", clip.startSeconds.toString())
@@ -270,8 +286,10 @@ class SmartBulkClipWorker(
           if (!output.exists() || output.length() == 0L) throw IOException("FFmpeg did not create the clip.")
           if (keepFiles) publishOutput(applicationContext, output, "video/mp4", CLIP_EXPORT_FOLDER)
           completed++
+        } catch (cancelled: CancellationException) {
+          throw cancelled
         } catch (error: Exception) {
-          errors += "${clip.label}: ${error.message ?: error.javaClass.simpleName}"
+          errors += "${clip.label}: ${failureWithDiagnostics(error, recentOutput)}"
         }
       }
       if (completed == 0) return Result.failure(Data.Builder()
@@ -294,6 +312,8 @@ class SmartBulkClipWorker(
         .putInt("failed", clips.size - completed).build()
       setForeground(foregroundInfo(applicationContext, "KLYRO Smart Bulk Clipper", summary, 100))
       return Result.success(result)
+    } catch (cancelled: CancellationException) {
+      throw cancelled
     } catch (error: Exception) {
       val message = exactFailure(error)
       setProgress(Data.Builder().putString("stage", "Failed").putInt("done", completed)
@@ -335,7 +355,7 @@ class SmartBulkClipWorker(
                 }
               }).build()
             val handler = Handler(Looper.getMainLooper())
-            val holder = Transformer.ProgressHolder()
+            val holder = ProgressHolder()
             val poller = object : Runnable {
               override fun run() {
                 if (!continuation.isActive) return
