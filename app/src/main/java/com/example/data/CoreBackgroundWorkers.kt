@@ -143,7 +143,7 @@ private fun publishOutput(context: Context, file: File, mime: String, relativeFo
 
 private fun findDownloadedMedia(folder: File): File =
   folder.walkTopDown().firstOrNull { it.isFile && !it.name.endsWith(".part") &&
-    it.extension.lowercase() in setOf("mp4", "mkv", "webm", "mov", "mp3", "m4a", "opus") }
+    it.extension.lowercase() in setOf("mp4", "mkv", "webm", "mov") }
     ?: throw IOException("yt-dlp completed without producing a media file.")
 
 class BulkDownloadWorker(
@@ -266,6 +266,8 @@ class SmartBulkClipWorker(
       }
       if (completed == 0) return Result.failure(Data.Builder()
         .putString("summary", "No clips were rendered.").putString("errors", errors.joinToString("\n")).build())
+      setProgress(Data.Builder().putString("stage", "Creating ZIP archive").putInt("done", completed)
+        .putInt("total", clips.size).putString("current", "Compressing rendered MP4 files…").build())
       val archive = File(root, "KLYRO_Clips_${System.currentTimeMillis()}.zip")
       ZipOutputStream(FileOutputStream(archive)).use { zip ->
         rendered.listFiles()?.filter { it.isFile && it.extension == "mp4" }?.forEach { file ->
@@ -275,6 +277,7 @@ class SmartBulkClipWorker(
         }
       }
       if (!archive.isFile || archive.length() <= 0L) throw IOException("ZIP archive is missing or empty.")
+      if (!archive.isFile || archive.length() <= 0L) throw IOException("ZIP creation failed: archive is empty.")
       val archivePath = publishOutput(applicationContext, archive, "application/zip", CLIP_EXPORT_FOLDER)
       val summary = "Rendered $completed of ${clips.size} clips. ZIP saved to Movies/KLYRO_Exports/Smartly clipped/."
       val result = Data.Builder().putString("summary", summary).putString("archive", archivePath)
@@ -301,38 +304,57 @@ class SmartBulkClipWorker(
       withContext(Dispatchers.Main) {
         withTimeout(RENDER_TIMEOUT_MS) {
           suspendCancellableCoroutine<Unit> { continuation ->
-        val mediaItem = MediaItem.Builder()
-          .setUri(Uri.fromFile(source))
-          .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder()
-            .setStartPositionMs(clip.startSeconds * 1_000L)
-            .setEndPositionMs(clip.endSeconds * 1_000L)
-            .build())
-          .build()
-        val presentation = Presentation.createForWidthAndHeight(
-          1080, 1920, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
-        )
-        val edited = EditedMediaItem.Builder(mediaItem)
-          .setEffects(Effects(emptyList(), listOf(presentation)))
-          .setRemoveAudio(clip.audioMode == "MUTE")
-          .build()
-        lateinit var transformer: Transformer
-        transformer = Transformer.Builder(context)
-          .addListener(object : Transformer.Listener {
-            override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-              if (continuation.isActive) continuation.resume(Unit)
+            val mediaItem = MediaItem.Builder().setUri(Uri.fromFile(source))
+              .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(clip.startSeconds * 1_000L)
+                .setEndPositionMs(clip.endSeconds * 1_000L).build()).build()
+            val presentation = Presentation.createForWidthAndHeight(
+              1080, 1920, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+            )
+            val edited = EditedMediaItem.Builder(mediaItem)
+              .setEffects(Effects(emptyList(), listOf(presentation)))
+              .setRemoveAudio(clip.audioMode == "MUTE").build()
+            val transformer = Transformer.Builder(context)
+              .addListener(object : Transformer.Listener {
+                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                  if (continuation.isActive) continuation.resume(Unit)
+                }
+                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                  if (continuation.isActive) continuation.resumeWithException(
+                    IOException("Media3 render failed: ${exactFailure(exportException)}", exportException)
+                  )
+                }
+              }).build()
+            val handler = Handler(Looper.getMainLooper())
+            val holder = Transformer.ProgressHolder()
+            val poller = object : Runnable {
+              override fun run() {
+                if (!continuation.isActive) return
+                try {
+                  if (transformer.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) {
+                    onProgress(holder.progress.coerceIn(0, 100))
+                  }
+                  handler.postDelayed(this, 1_000L)
+                } catch (error: Exception) {
+                  if (continuation.isActive) continuation.resumeWithException(error)
+                }
+              }
             }
-            override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-              if (continuation.isActive) continuation.resumeWithException(exportException)
+            continuation.invokeOnCancellation {
+              handler.removeCallbacks(poller)
+              runCatching { transformer.cancel() }
             }
-          })
-          .build()
-        continuation.invokeOnCancellation { transformer.cancel() }
-        try {
-          transformer.start(edited, output.absolutePath)
-        } catch (error: Exception) {
-          if (continuation.isActive) continuation.resumeWithException(error)
+            try {
+              transformer.start(edited, output.absolutePath)
+              handler.post(poller)
+            } catch (error: Exception) {
+              if (continuation.isActive) continuation.resumeWithException(error)
+            }
+          }
         }
       }
+    } catch (timeout: TimeoutCancellationException) {
+      throw IOException("Rendering clip '${clip.label}' timed out after 30 minutes.", timeout)
     }
   }
 
