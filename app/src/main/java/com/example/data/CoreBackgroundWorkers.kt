@@ -5,6 +5,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ContentValues
 import android.content.Context
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.TimeoutCancellationException
+import android.os.Looper
+import android.os.Handler
+import android.database.Cursor
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -45,6 +50,34 @@ import kotlin.coroutines.resumeWithException
 
 private const val CHANNEL_ID = "klyro_background_jobs"
 private const val NOTIFICATION_ID = 4107
+private const val SOURCE_TIMEOUT_MS = 2L * 60L * 60L * 1000L
+private const val RENDER_TIMEOUT_MS = 30L * 60L * 1000L
+private const val CLIP_EXPORT_FOLDER = "KLYRO_Exports/Smartly clipped"
+
+private fun exactFailure(error: Throwable): String =
+  generateSequence(error) { it.cause }.mapNotNull { it.message?.trim()?.takeIf(String::isNotBlank) }
+    .distinct().joinToString(" <- ").ifBlank { error.javaClass.name }
+
+private suspend fun executeTracked(
+  request: YoutubeDLRequest,
+  processId: String,
+  onProgress: (Float, Long, String) -> Unit
+) {
+  try {
+    withContext(Dispatchers.IO) {
+      withTimeout(SOURCE_TIMEOUT_MS) {
+        YoutubeDL.execute(request, processId, true) { progress, eta, line -> onProgress(progress, eta, line) }
+      }
+    }
+  } catch (error: TimeoutCancellationException) {
+    runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
+    throw IOException("yt-dlp timed out after 120 minutes; the process was stopped.", error)
+  } catch (error: Exception) {
+    runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
+    throw IOException("yt-dlp failed: ${exactFailure(error)}", error)
+  }
+}
+
 
 private fun createJobNotification(context: Context, title: String, message: String, progress: Int): Notification {
   val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -71,29 +104,37 @@ private fun foregroundInfo(context: Context, title: String, message: String, pro
 }
 
 private fun publishOutput(context: Context, file: File, mime: String, relativeFolder: String): String {
+  if (!file.isFile || file.length() <= 0L) throw IOException("Export source is missing or empty: ${file.absolutePath}")
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-    val base = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
-      ?: throw IOException("External app storage is unavailable.")
-    val folder = File(base, relativeFolder)
-    if (!folder.exists() && !folder.mkdirs()) throw IOException("Could not create export folder.")
+    val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), relativeFolder)
+    if (!folder.exists() && !folder.mkdirs()) throw IOException("Could not create Movies/${relativeFolder}/.")
     val destination = File(folder, file.name)
     file.copyTo(destination, overwrite = true)
+    if (!destination.isFile || destination.length() != file.length() || destination.length() <= 0L)
+      throw IOException("Export verification failed: ${destination.absolutePath}")
     return destination.absolutePath
   }
   val values = ContentValues().apply {
     put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
     put(MediaStore.MediaColumns.MIME_TYPE, mime)
-    put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/$relativeFolder/")
+    put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/${relativeFolder}/")
     put(MediaStore.MediaColumns.IS_PENDING, 1)
   }
-  val collection = MediaStore.Files.getContentUri("external")
   val resolver = context.contentResolver
-  val uri = resolver.insert(collection, values) ?: throw IOException("Android could not create ${file.name}.")
+  val uri = resolver.insert(MediaStore.Files.getContentUri("external"), values)
+    ?: throw IOException("Android could not create ${file.name} in Movies/${relativeFolder}/.")
   try {
-    resolver.openOutputStream(uri, "w")?.use { output -> file.inputStream().use { it.copyTo(output) } }
-      ?: throw IOException("Could not open export destination.")
-    resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-    return uri.toString()
+    val copied = resolver.openOutputStream(uri, "w")?.use { output ->
+      file.inputStream().use { it.copyTo(output) }
+    } ?: throw IOException("Could not open export destination for ${file.name}.")
+    if (copied != file.length() || copied <= 0L) throw IOException("Export copy verification failed for ${file.name}.")
+    if (resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) <= 0)
+      throw IOException("Could not finalize export ${file.name}.")
+    val size = resolver.query(uri, arrayOf(MediaStore.MediaColumns.SIZE), null, null, null)?.use { cursor: Cursor ->
+      if (cursor.moveToFirst()) cursor.getLong(0) else 0L
+    } ?: 0L
+    if (size <= 0L || size != file.length()) throw IOException("Saved file verification failed for ${file.name}: $size bytes.")
+    return "Movies/${relativeFolder}/${file.name}"
   } catch (error: Exception) {
     resolver.delete(uri, null, null)
     throw error
@@ -110,70 +151,45 @@ class BulkDownloadWorker(
   params: WorkerParameters
 ) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
-    val urls = inputData.getString("urls").orEmpty().lines().map(String::trim).filter(String::isNotBlank)
-    val quality = inputData.getString("quality") ?: "720p"
-    if (urls.isEmpty()) return Result.failure()
-    try { YoutubeDL.init(applicationContext); FFmpeg.init(applicationContext) }
-    catch (error: Exception) { return Result.failure(Data.Builder().putString("error", error.message).build()) }
-    setForeground(foregroundInfo(applicationContext, "KLYRO Bulk Downloader", "Starting queue…", 0))
-    var succeeded = 0
-    var failed = 0
-    val failures = mutableListOf<String>()
-    val results = mutableListOf<String>()
-    urls.forEachIndexed { index, url ->
-      if (isStopped) return Result.failure()
-      val percent = (index * 100) / urls.size
-      setProgress(Data.Builder().putInt("done", index).putInt("total", urls.size)
-        .putString("current", url).putInt("success", succeeded).putInt("failed", failed).build())
-      setForeground(foregroundInfo(applicationContext, "KLYRO Bulk Downloader",
-        "Item ${index + 1}/${urls.size} · $quality", percent))
-      val work = File(applicationContext.cacheDir, "klyro-bulk-${UUID.randomUUID()}")
-      try {
-        if (!work.mkdirs()) throw IOException("Could not create temporary download folder.")
-        val audio = quality == "Audio"
-        val format = when (quality) {
-          "1080p" -> "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
-          "Audio" -> "bestaudio/best"
-          else -> "bestvideo[height<=720]+bestaudio/best[height<=720]/best"
-        }
-        val request = YoutubeDLRequest(url).addOption("--no-playlist")
-          .addOption("--newline").addOption("--concurrent-fragments", 4)
-          .addOption("-f", format).addOption("-o", File(work, "%(title).120B [%(id)s].%(ext)s").absolutePath)
-        if (audio) request.addOption("-x").addOption("--audio-format", "mp3")
-        else request.addOption("--merge-output-format", "mp4").addOption("--remux-video", "mp4")
-        YoutubeDL.execute(request, UUID.randomUUID().toString(), true) { progress, eta, line ->
-          if (progress >= 0f) {
-            val itemProgress = progress.toInt().coerceIn(0, 100)
-            val overall = ((index * 100) + itemProgress) / urls.size
-            createJobNotification(applicationContext, "KLYRO Bulk Downloader",
-              "Item ${index + 1}/${urls.size} · $itemProgress% · ETA ${eta}s", overall).also {
-              (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-                .notify(NOTIFICATION_ID, it)
-            }
-          }
-        }
-        val output = findDownloadedMedia(work)
-        val mime = if (audio) "audio/mpeg" else "video/mp4"
-        val saved = publishOutput(applicationContext, output, mime, "KLYRO_Exports")
-        succeeded++
-        results += "Saved · $url · $saved"
-      } catch (error: Exception) {
-        failed++
-        val failure = "Item ${index + 1} · $url: ${error.message ?: error.javaClass.simpleName}"
-        failures += failure
-        results += "Failed · $failure"
-      } finally {
-        work.deleteRecursively()
+    val url = inputData.getString("url")?.trim().orEmpty()
+    val quality = inputData.getString("quality") ?: "1080p"
+    val height = quality.removeSuffix("p").toIntOrNull()
+      ?: return Result.failure(Data.Builder().putString("error", "Unsupported quality: $quality").build())
+    if (url.isBlank() || (!url.startsWith("https://") && !url.startsWith("http://")))
+      return Result.failure(Data.Builder().putString("error", "Enter one valid HTTP(S) video URL.").build())
+    val work = File(applicationContext.cacheDir, "klyro-single-${UUID.randomUUID()}")
+    try {
+      setForeground(foregroundInfo(applicationContext, "KLYRO Downloader", "Initializing yt-dlp…", 0))
+      setProgress(Data.Builder().putString("stage", "Initializing downloader").putString("current", url).build())
+      YoutubeDL.init(applicationContext); FFmpeg.init(applicationContext)
+      if (!work.mkdirs()) throw IOException("Could not create temporary download folder.")
+      val request = YoutubeDLRequest(url).addOption("--no-playlist").addOption("--newline")
+        .addOption("--concurrent-fragments", 4)
+        .addOption("-f", "bestvideo[height<=$height]+bestaudio/best[height<=$height]/best")
+        .addOption("--merge-output-format", "mp4").addOption("--remux-video", "mp4")
+        .addOption("-o", File(work, "%(title).160B [%(id)s].%(ext)s").absolutePath)
+      val processId = "klyro-single-${UUID.randomUUID()}"
+      setProgress(Data.Builder().putString("stage", "Downloading video").putString("current", url).putInt("downloadProgress", 0).build())
+      executeTracked(request, processId) { progress, eta, line ->
+        val percent = progress.toInt().coerceIn(0, 100)
+        setProgressAsync(Data.Builder().putString("stage", "Downloading video").putString("current", url)
+          .putInt("downloadProgress", percent).putString("downloadLine", line.trim().ifBlank { "Downloading · ETA ${eta}s" }).build())
+        if (progress >= 0f) (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+          .notify(NOTIFICATION_ID, createJobNotification(applicationContext, "KLYRO Downloader", "$quality · $percent% · ETA ${eta}s", percent))
       }
-      setProgress(Data.Builder().putInt("done", index + 1).putInt("total", urls.size)
-        .putInt("success", succeeded).putInt("failed", failed)
-        .putString("summary", "Completed $succeeded · Failed $failed").build())
-    }
-    val summary = "Completed $succeeded of ${urls.size}; failed $failed."
-    val output = Data.Builder().putString("summary", summary)
-      .putString("failures", failures.joinToString("\n")).putString("results", results.joinToString("\n")).build()
-    setForeground(foregroundInfo(applicationContext, "KLYRO Bulk Downloader", summary, 100))
-    return if (succeeded > 0) Result.success(output) else Result.failure(output)
+      setProgress(Data.Builder().putString("stage", "Verifying download").putString("current", url).build())
+      val output = findDownloadedMedia(work)
+      if (output.length() <= 0L) throw IOException("Downloaded video is empty.")
+      val path = publishOutput(applicationContext, output, "video/mp4", "KLYRO_Exports")
+      val summary = "Download complete · $quality selected; closest available resolution used if exact quality is unavailable."
+      setForeground(foregroundInfo(applicationContext, "KLYRO Downloader", summary, 100))
+      return Result.success(Data.Builder().putString("summary", summary).putString("savedPath", path)
+        .putString("fileName", output.name).putLong("sizeBytes", output.length()).build())
+    } catch (error: Exception) {
+      val message = exactFailure(error)
+      setProgress(Data.Builder().putString("stage", "Failed").putString("error", message).build())
+      return Result.failure(Data.Builder().putString("error", message).build())
+    } finally { work.deleteRecursively() }
   }
 }
 
@@ -209,8 +225,10 @@ class SmartBulkClipWorker(
         val overall = index * 100 / clips.size
         setForeground(foregroundInfo(applicationContext, "KLYRO Smart Bulk Clipper",
           "Rendering ${index + 1}/${clips.size}", overall))
-        setProgress(Data.Builder().putInt("done", index).putInt("total", clips.size)
-          .putString("current", clip.label).build())
+        setProgress(Data.Builder().putString("stage", "Preparing clip").putInt("done", index).putInt("total", clips.size)
+          .putInt("clipIndex", index + 1).putString("clipLabel", clip.label)
+          .putString("clipStart", clip.startSeconds.toString()).putString("clipEnd", clip.endSeconds.toString())
+          .putString("clipAudio", clip.audioMode).build())
         try {
           val source = sourceByUrl.getOrPut(clip.url) {
             val folder = File(sources, "source-${sourceByUrl.size}")
@@ -220,13 +238,27 @@ class SmartBulkClipWorker(
               .addOption("-f", "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best")
               .addOption("--merge-output-format", "mp4")
               .addOption("-o", File(folder, "source.%(ext)s").absolutePath)
-            YoutubeDL.execute(request, UUID.randomUUID().toString(), true)
+            val processId = "klyro-clip-source-${UUID.randomUUID()}"
+            executeTracked(request, processId) { progress, eta, line ->
+              setProgressAsync(Data.Builder().putString("stage", "Downloading source video")
+                .putInt("done", index).putInt("total", clips.size).putInt("clipIndex", index + 1)
+                .putString("clipLabel", clip.label).putString("clipStart", clip.startSeconds.toString())
+                .putString("clipEnd", clip.endSeconds.toString()).putString("clipAudio", clip.audioMode)
+                .putInt("downloadProgress", progress.toInt().coerceIn(0, 100))
+                .putString("downloadLine", line.trim().ifBlank { "Downloading · ETA ${eta}s" }).build())
+            }
             findDownloadedMedia(folder)
           }
           val output = File(rendered, "${(index + 1).toString().padStart(3, '0')}_${safeName(clip.label)}.mp4")
-          transformClip(applicationContext, source, output, clip)
+          transformClip(applicationContext, source, output, clip) { percent ->
+            setProgressAsync(Data.Builder().putString("stage", "Rendering 9:16 video")
+              .putInt("done", index).putInt("total", clips.size).putInt("clipIndex", index + 1)
+              .putString("clipLabel", clip.label).putString("clipStart", clip.startSeconds.toString())
+              .putString("clipEnd", clip.endSeconds.toString()).putString("clipAudio", clip.audioMode)
+              .putInt("renderProgress", percent).build())
+          }
           if (!output.exists() || output.length() == 0L) throw IOException("FFmpeg did not create the clip.")
-          if (keepFiles) publishOutput(applicationContext, output, "video/mp4", "KLYRO_Exports")
+          if (keepFiles) publishOutput(applicationContext, output, "video/mp4", CLIP_EXPORT_FOLDER)
           completed++
         } catch (error: Exception) {
           errors += "${clip.label}: ${error.message ?: error.javaClass.simpleName}"
@@ -242,22 +274,33 @@ class SmartBulkClipWorker(
           zip.closeEntry()
         }
       }
-      val archivePath = publishOutput(applicationContext, archive, "application/zip", "KLYRO_Exports")
-      val summary = "Rendered $completed of ${clips.size} clips. ZIP saved to Movies/KLYRO_Exports."
+      if (!archive.isFile || archive.length() <= 0L) throw IOException("ZIP archive is missing or empty.")
+      val archivePath = publishOutput(applicationContext, archive, "application/zip", CLIP_EXPORT_FOLDER)
+      val summary = "Rendered $completed of ${clips.size} clips. ZIP saved to Movies/KLYRO_Exports/Smartly clipped/."
       val result = Data.Builder().putString("summary", summary).putString("archive", archivePath)
         .putString("errors", errors.joinToString("\n")).putInt("completed", completed)
         .putInt("failed", clips.size - completed).build()
       setForeground(foregroundInfo(applicationContext, "KLYRO Smart Bulk Clipper", summary, 100))
       return Result.success(result)
+    } catch (error: Exception) {
+      val message = exactFailure(error)
+      setProgress(Data.Builder().putString("stage", "Failed").putInt("done", completed)
+        .putInt("total", clips.size).putString("error", message).build())
+      return Result.failure(Data.Builder().putString("summary", "Smart clipping failed.")
+        .putString("error", message).putString("errors", errors.joinToString("\\n")).build())
     } finally {
       root.deleteRecursively()
     }
   }
 
   @OptIn(UnstableApi::class)
-  private suspend fun transformClip(context: Context, source: File, output: File, clip: ClipSpec) {
-    withContext(Dispatchers.Main) {
-      suspendCancellableCoroutine<Unit> { continuation ->
+  private suspend fun transformClip(
+    context: Context, source: File, output: File, clip: ClipSpec, onProgress: (Int) -> Unit
+  ) {
+    try {
+      withContext(Dispatchers.Main) {
+        withTimeout(RENDER_TIMEOUT_MS) {
+          suspendCancellableCoroutine<Unit> { continuation ->
         val mediaItem = MediaItem.Builder()
           .setUri(Uri.fromFile(source))
           .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder()
