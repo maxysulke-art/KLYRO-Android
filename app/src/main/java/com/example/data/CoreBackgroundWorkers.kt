@@ -196,7 +196,8 @@ class BulkDownloadWorker(
       if (!work.mkdirs()) throw IOException("Could not create temporary download folder.")
       val request = YoutubeDLRequest(url).addOption("--no-playlist").addOption("--newline")
         .addOption("--concurrent-fragments", 4)
-        .addOption("-f", "bestvideo[height<=$height]+bestaudio/best[height<=$height]/best")
+        .addOption("-f", "bestvideo+bestaudio/best")
+        .addOption("-S", "height~$height")
         .addOption("--merge-output-format", "mp4").addOption("--remux-video", "mp4")
         .addOption("-o", File(work, "%(title).160B [%(id)s].%(ext)s").absolutePath)
       val processId = "klyro-single-${UUID.randomUUID()}"
