@@ -20,6 +20,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -34,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
@@ -82,6 +85,7 @@ fun CoreStudioScreen() {
 @Composable
 private fun SingleVideoDownloaderScreen() {
   val context = LocalContext.current
+  val clipboard = LocalClipboardManager.current
   var url by remember { mutableStateOf("") }
   var quality by remember { mutableStateOf("1080p") }
   var status by remember { mutableStateOf("Paste one YouTube video URL.") }
@@ -109,7 +113,7 @@ private fun SingleVideoDownloaderScreen() {
             else -> info.state.name
           }
           savedPath = data.getString("savedPath").orEmpty()
-          detail = ""
+          detail = if (info.state == WorkInfo.State.FAILED) data.getString("error").orEmpty() else ""
           progress = if (info.state == WorkInfo.State.SUCCEEDED) 100 else 0
         } else {
           status = data.getString("stage") ?: "Download queued"
@@ -159,13 +163,18 @@ private fun SingleVideoDownloaderScreen() {
         val request = OneTimeWorkRequestBuilder<BulkDownloadWorker>()
           .setInputData(Data.Builder().putString("url", clean).putString("quality", quality).build())
           .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(
-          "klyro-single-download", ExistingWorkPolicy.REPLACE, request
-        )
-        status = "Download queued · $quality"
-        savedPath = ""
-        detail = ""
-        progress = 0
+        try {
+          WorkManager.getInstance(context).enqueueUniqueWork(
+            "klyro-single-download", ExistingWorkPolicy.REPLACE, request
+          )
+          status = "Download queued · $quality"
+          savedPath = ""
+          detail = ""
+          progress = 0
+        } catch (error: Throwable) {
+          status = "Could not start download: " + (error.message ?: error.javaClass.simpleName)
+          detail = error.stackTraceToString().take(8_000)
+        }
       }
     ) { Text(if (busy) "Downloading…" else "Download video") }
     if (busy) {
@@ -181,7 +190,13 @@ private fun SingleVideoDownloaderScreen() {
     Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceVariant) {
       Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(status, style = MaterialTheme.typography.bodyMedium)
-        if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall)
+        if (detail.isNotBlank()) {
+          Text(detail, style = MaterialTheme.typography.bodySmall)
+          OutlinedButton(
+            onClick = { clipboard.setText(AnnotatedString(detail)) },
+            modifier = Modifier.fillMaxWidth()
+          ) { Text("Copy error details") }
+        }
         if (savedPath.isNotBlank()) Text("Saved to: $savedPath", style = MaterialTheme.typography.bodySmall)
       }
     }
