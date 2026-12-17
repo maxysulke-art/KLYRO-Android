@@ -43,4 +43,30 @@ Long video.
     val json = """{"events":[{"tStartMs":65000,"segs":[{"utf8":"Hello "},{"utf8":"there"}]}]}"""
     assertEquals("[01:05] Hello there", TranscriptFormatter.fromCaptionFile(json))
   }
+  @Test
+  fun formatsSrtAndRemovesMarkup() {
+    val srt = """1
+00:00:01,000 --> 00:00:02,000
+<c>First <b>caption</b>.</c>
+
+2
+00:00:02,000 --> 00:00:03,000
+Second caption.
+"""
+    assertEquals("[00:01] First caption.\n[00:02] Second caption.", TranscriptFormatter.fromCaptionFile(srt))
+  }
+
+  @Test
+  fun removesRepeatedAdjacentCaptionLines() {
+    val vtt = """WEBVTT
+
+00:00:01.000 --> 00:00:02.000
+Repeated line.
+
+00:00:02.000 --> 00:00:03.000
+Repeated line.
+"""
+    assertEquals("[00:01] Repeated line.", TranscriptFormatter.fromCaptionFile(vtt))
+  }
+
 }
