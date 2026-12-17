@@ -29,10 +29,15 @@ data class ExportResult(
 object YoutubeDlEngine {
   const val CONCURRENT_FRAGMENTS = 4
   private const val CAPTION_RETRY_DELAY_MS = 1_500L
+  @Volatile private var initialized = false
 
+  @Synchronized
   fun initialize(context: Context) {
-    YoutubeDL.init(context.applicationContext)
-    FFmpeg.init(context.applicationContext)
+    if (initialized) return
+    val appContext = context.applicationContext
+    YoutubeDL.init(appContext)
+    FFmpeg.init(appContext)
+    initialized = true
   }
 
   fun download720p(context: Context, url: String, onLog: (String) -> Unit): ExportResult =
@@ -160,8 +165,14 @@ object YoutubeDlEngine {
       }
 
       onLog("yt-dlp did not produce a caption file; checking available caption tracks.")
-      val fallbackLanguages = listOf(targetLanguage, originalLanguage, "en", "hi")
-        .filterNotNull().distinct()
+      val availableLanguages = sequenceOf(
+        metadata?.optJSONObject("subtitles"),
+        metadata?.optJSONObject("automatic_captions")
+      ).filterNotNull().flatMap { group ->
+        group.keys().asSequence().toList()
+      }.toList()
+      val fallbackLanguages = (listOfNotNull(targetLanguage, originalLanguage, "en") + availableLanguages)
+        .distinct()
       val trackText = metadata?.let { fetchMetadataCaptionTrack(it, fallbackLanguages, onLog, { error -> networkFailure = error }, { rateLimited = true }) }
       if (!trackText.isNullOrBlank()) return trackText
 
@@ -340,23 +351,6 @@ object YoutubeDlEngine {
       Regex("/embed/([A-Za-z0-9_-]{6,})")
     )
     return patterns.firstNotNullOfOrNull { it.find(url)?.groupValues?.getOrNull(1) }
-  }
-
-  fun updateEngine(context: Context): Pair<String, String> {
-    val before = currentVersion(context)
-    val status = YoutubeDL.updateYoutubeDL(context.applicationContext)
-    val after = currentVersion(context)
-    return before to "$after (${status?.name ?: "unknown status"})"
-  }
-
-  private fun currentVersion(context: Context): String {
-    val savedName = YoutubeDL.versionName(context)
-    val savedTag = YoutubeDL.version(context)
-    if (!savedName.isNullOrBlank()) return savedName
-    if (!savedTag.isNullOrBlank()) return savedTag
-    val versionRequest = YoutubeDLRequest(emptyList()).addOption("--version")
-    return YoutubeDL.execute(versionRequest, null, false, null).out.trim().lineSequence().firstOrNull()
-      ?.takeIf { it.isNotBlank() } ?: "unknown"
   }
 
   private fun publishVideo(context: Context, source: File): Uri {
