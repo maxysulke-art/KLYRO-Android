@@ -93,7 +93,7 @@ private suspend fun executeTracked(
     runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
     processJob.cancel()
     throw cancelled
-  } catch (error: Exception) {
+  } catch (error: Throwable) {
     runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
     throw IOException("yt-dlp failed: ${exactFailure(error)}", error)
   }
@@ -166,8 +166,8 @@ private fun publishOutput(context: Context, file: File, mime: String, relativeFo
     } ?: 0L
     if (size <= 0L || size != file.length()) throw IOException("Saved file verification failed for ${file.name}: $size bytes.")
     return "$primaryDirectory/$exportFolder/${file.name}"
-  } catch (error: Exception) {
-    resolver.delete(uri, null, null)
+  } catch (error: Throwable) {
+    runCatching { resolver.delete(uri, null, null) }
     throw error
   }
 }
