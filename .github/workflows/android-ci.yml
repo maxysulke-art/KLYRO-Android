@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [rebuild-v2]
+    branches: [main]
   pull_request:
     branches: [rebuild-v2]
 
@@ -72,6 +72,15 @@ jobs:
           done
           exit "$status"
 
+      - name: Verify arm64 native libraries
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          unzip -Z1 "$APK" | grep -q '^lib/arm64-v8a/'
+          unzip -Z1 "$APK" | grep '^lib/arm64-v8a/' | tee arm64-libraries.txt
+          test -s arm64-libraries.txt
+          echo "Verified arm64-v8a native libraries:" >> "$GITHUB_STEP_SUMMARY"
+          cat arm64-libraries.txt >> "$GITHUB_STEP_SUMMARY"
+
       - name: Report APK size
         id: apk
         run: |
@@ -86,7 +95,7 @@ jobs:
       - name: Upload arm64 debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: klyro-rebuild-v2-arm64-debug-apk
+          name: klyro-main-arm64-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
