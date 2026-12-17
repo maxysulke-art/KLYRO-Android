@@ -79,7 +79,8 @@ private suspend fun executeTracked(
 ) {
   val processJob = CoroutineScope(currentCoroutineContext()).async(Dispatchers.IO) {
     YoutubeDL.execute(request, processId, true) { progress, eta, line ->
-      onProgress(progress, eta, line)
+      // A UI/notification/progress callback must never terminate the native yt-dlp process.
+      runCatching { onProgress(progress, eta, line) }
     }
   }
   try {
@@ -220,11 +221,17 @@ class BulkDownloadWorker(
         .putString("fileName", output.name).putLong("sizeBytes", output.length()).build())
     } catch (cancelled: CancellationException) {
       throw cancelled
-    } catch (error: Exception) {
+    } catch (error: Throwable) {
       val message = failureWithDiagnostics(error, recentOutput)
-      setProgress(Data.Builder().putString("stage", "Failed").putString("error", message).build())
+      // WorkManager progress persistence is best-effort; a secondary failure must not
+      // hide the original native/library/storage exception.
+      runCatching {
+        setProgress(Data.Builder().putString("stage", "Failed").putString("error", message).build())
+      }
       return Result.failure(Data.Builder().putString("error", message).build())
-    } finally { work.deleteRecursively() }
+    } finally {
+      runCatching { work.deleteRecursively() }
+    }
   }
 }
 
