@@ -24,7 +24,7 @@ object TranscriptFormatter {
       val text = cleanText(cueText.joinToString(" "))
       if (text.isNotBlank()) {
         val line = "[${currentTimestamp ?: "00:00"}] $text"
-        if (output.lastOrNull() != line) output += line
+        if (output.lastOrNull()?.substringAfter("] ") != text) output += line
       }
       cueText.clear()
       currentTimestamp = null
@@ -62,8 +62,9 @@ object TranscriptFormatter {
         }
       }.trim()
       if (text.isBlank()) continue
-      val line = "[" + formatSeconds(seconds) + "] " + cleanText(text)
-      if (output.lastOrNull() != line) output += line
+      val cleaned = cleanText(text)
+      val line = "[" + formatSeconds(seconds) + "] " + cleaned
+      if (output.lastOrNull()?.substringAfter("] ") != cleaned) output += line
     }
     return output.joinToString("\n")
   }
