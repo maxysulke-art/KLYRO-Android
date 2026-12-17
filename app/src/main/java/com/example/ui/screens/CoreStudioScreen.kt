@@ -170,7 +170,7 @@ private fun SingleVideoDownloaderScreen() {
     ) { Text(if (busy) "Downloading…" else "Download video") }
     if (busy) {
       LinearProgressIndicator(
-        progress = { progress / 100f },
+        progress = progress / 100f,
         modifier = Modifier.fillMaxWidth()
       )
       Button(
