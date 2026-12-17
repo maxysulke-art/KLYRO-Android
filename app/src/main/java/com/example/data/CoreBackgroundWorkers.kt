@@ -183,8 +183,8 @@ class BulkDownloadWorker(
   override suspend fun doWork(): Result {
     val url = inputData.getString("url")?.trim().orEmpty()
     val quality = inputData.getString("quality") ?: "1080p"
-    val height = quality.removeSuffix("p").toIntOrNull()
-      ?: return Result.failure(Data.Builder().putString("error", "Unsupported quality: $quality").build())
+    if (quality !in YtDlpFormatSelector.supportedQualities)
+      return Result.failure(Data.Builder().putString("error", "Unsupported quality: $quality").build())
     if (url.isBlank() || (!url.startsWith("https://") && !url.startsWith("http://")))
       return Result.failure(Data.Builder().putString("error", "Enter one valid HTTP(S) video URL.").build())
     val work = File(applicationContext.cacheDir, "klyro-single-${UUID.randomUUID()}")
@@ -192,13 +192,13 @@ class BulkDownloadWorker(
     try {
       setForeground(foregroundInfo(applicationContext, "KLYRO Downloader", "Initializing yt-dlp…", 0))
       setProgress(Data.Builder().putString("stage", "Initializing downloader").putString("current", url).build())
-      YoutubeDL.init(applicationContext); FFmpeg.init(applicationContext)
+      YoutubeDlEngine.initialize(applicationContext)
       if (!work.mkdirs()) throw IOException("Could not create temporary download folder.")
       val request = YoutubeDLRequest(url).addOption("--no-playlist").addOption("--newline")
         .addOption("--concurrent-fragments", 4)
-        .addOption("-f", "bestvideo+bestaudio/best")
-        .addOption("-S", "height~$height")
+        .addOption("-f", YtDlpFormatSelector.formatSelector(quality))
         .addOption("--merge-output-format", "mp4").addOption("--remux-video", "mp4")
+        .also { request -> YtDlpFormatSelector.sortExpression(quality)?.let { request.addOption("-S", it) } }
         .addOption("-o", File(work, "%(title).160B [%(id)s].%(ext)s").absolutePath)
       val processId = "klyro-single-${UUID.randomUUID()}"
       setProgress(Data.Builder().putString("stage", "Downloading video").putString("current", url).putInt("downloadProgress", 0).build())
