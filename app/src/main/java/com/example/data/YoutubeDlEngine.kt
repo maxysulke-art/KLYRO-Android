@@ -214,7 +214,7 @@ object YoutubeDlEngine {
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
       throw cancelled
     } catch (error: Throwable) {
-      if (isRateLimit(error)) {
+      if (rateLimited || isRateLimit(error)) {
         throw IOException(
           "YouTube rate-limited the caption request (HTTP 429). No fallback requests were sent. Wait before trying again.",
           error
