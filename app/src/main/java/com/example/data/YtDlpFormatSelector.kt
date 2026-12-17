@@ -28,7 +28,7 @@ object YtDlpFormatSelector {
         "The selected quality is unavailable for this video. Try Best or another resolution."
       "private video" in value || "members-only" in value ->
         "This video is private or restricted and cannot be downloaded."
-      "unsatisfiedlinkerror" in value || ("couldn't find" in value && "library" in value) ->
+      "unsatisfiedlinkerror" in value || ("couldn't find" in value && ("library" in value || ".so" in value)) ->
         "A required native downloader library could not be loaded. Copy the error details and share them for diagnosis."
       "foregroundservicestartnotallowed" in value || "foreground service" in value ->
         "Android did not allow the background download service to start. Keep KLYRO open and try again."
