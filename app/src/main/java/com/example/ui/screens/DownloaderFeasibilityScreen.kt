@@ -46,6 +46,7 @@ import com.example.data.YoutubeDlEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -57,6 +58,7 @@ fun DownloaderFeasibilityScreen() {
   var language by remember { mutableStateOf("en") }
   var engineReady by remember { mutableStateOf(false) }
   var busy by remember { mutableStateOf(false) }
+  var extractionJob by remember { mutableStateOf<Job?>(null) }
   var status by remember { mutableStateOf("Preparing transcript extractor…") }
   var transcript by remember { mutableStateOf("") }
   var savedPath by remember { mutableStateOf("") }
@@ -170,9 +172,10 @@ fun DownloaderFeasibilityScreen() {
         busy = true
         transcript = ""
         savedPath = ""
-        status = "Checking manual and auto-generated captions…"
-        scope.launch {
+        status = "Validating YouTube URL…"
+        extractionJob = scope.launch {
           try {
+            status = "Checking manual and auto-generated captions…"
             var selectedSource = "YouTube captions"
             transcript = withContext(Dispatchers.IO) {
               YoutubeDlEngine.fetchTranscript(
@@ -181,17 +184,25 @@ fun DownloaderFeasibilityScreen() {
                 language,
                 TranscriptFormatOptions(includeTimestamps, mergeParagraphs, keepSoundTags, keepCensoredPlaceholders)
               ) { line ->
-                if (line.startsWith("Requesting one ")) selectedSource = line
+                when {
+                  line.startsWith("Requesting one ") -> selectedSource = line
+                  line.contains("Checking captions") -> status = "Checking captions…"
+                  line.contains("Downloading") -> status = "Downloading captions…"
+                  line.contains("Formatting") -> status = "Formatting transcript…"
+                }
               }
             }
             captionSource = selectedSource
             status = "Transcript ready · " + selectedSource
           } catch (cancelled: CancellationException) {
-            throw cancelled
+            status = "Extraction cancelled."
           } catch (error: Throwable) {
             val message = error.message.orEmpty()
             status = when {
               message.contains("no captions", true) -> "This video does not provide captions in the available languages."
+              message.contains("timed out", true) -> "Caption extraction timed out. Check your connection and try again."
+              message.contains("429") || message.contains("rate-limit", true) -> "YouTube is temporarily rate-limiting requests (HTTP 429). Wait and try again."
+              message.contains("Only YouTube", true) || message.contains("valid YouTube", true) -> message
               message.contains("403") || message.contains("forbidden", true) -> "YouTube refused the caption request. Try again later."
               else -> "Could not extract captions: ${message.ifBlank { "please check the URL and try again." }}"
             }
