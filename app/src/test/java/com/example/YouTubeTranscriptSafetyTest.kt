@@ -43,7 +43,7 @@ First sentence.
 Second sentence.
 """
     assertEquals(
-      "[00:01] First sentence.\\n[00:03] Second sentence.",
+      "[00:01] First sentence.\n[00:03] Second sentence.",
       TranscriptFormatter.fromCaptionFile(input)
     )
   }
