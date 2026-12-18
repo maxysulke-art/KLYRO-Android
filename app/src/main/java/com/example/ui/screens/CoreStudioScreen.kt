@@ -183,7 +183,15 @@ private fun SingleVideoDownloaderScreen() {
         modifier = Modifier.fillMaxWidth()
       )
       Button(
-        onClick = { WorkManager.getInstance(context).cancelUniqueWork("klyro-single-download") },
+        onClick = {
+          status = "Cancelling download…"
+          runCatching {
+            WorkManager.getInstance(context).cancelUniqueWork("klyro-single-download")
+          }.onFailure { error ->
+            status = "Could not cancel download: " + (error.message ?: error.javaClass.simpleName)
+            detail = error.stackTraceToString().take(8_000)
+          }
+        },
         modifier = Modifier.fillMaxWidth()
       ) { Text("Cancel download") }
     }
