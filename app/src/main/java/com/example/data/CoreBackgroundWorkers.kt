@@ -40,6 +40,8 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicLong
 import java.io.FileOutputStream
 import java.io.IOException
@@ -127,7 +129,21 @@ private fun foregroundInfo(context: Context, title: String, message: String, pro
   } else ForegroundInfo(NOTIFICATION_ID, notification)
 }
 
-private fun publishOutput(context: Context, file: File, mime: String, relativeFolder: String): String {
+private suspend fun copyCancellable(input: InputStream, output: OutputStream): Long {
+  val buffer = ByteArray(64 * 1024)
+  var total = 0L
+  while (true) {
+    currentCoroutineContext().ensureActive()
+    val count = input.read(buffer)
+    if (count < 0) break
+    output.write(buffer, 0, count)
+    total += count
+  }
+  output.flush()
+  return total
+}
+
+private suspend fun publishOutput(context: Context, file: File, mime: String, relativeFolder: String): String {
   if (!file.isFile || file.length() <= 0L) throw IOException("Export source is missing or empty: ${file.absolutePath}")
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
     val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), relativeFolder)
@@ -166,8 +182,8 @@ private fun publishOutput(context: Context, file: File, mime: String, relativeFo
     val copied = resolver.openOutputStream(uri, "w")?.use { rawOutput ->
       BufferedOutputStream(rawOutput, 64 * 1024).use { output ->
         BufferedInputStream(file.inputStream(), 64 * 1024).use { input ->
-          input.copyTo(output, 64 * 1024)
-        }.also { output.flush() }
+          copyCancellable(input, output)
+        }
       }
     } ?: throw IOException("Could not open export destination for " + file.name + ".")
     if (copied != file.length() || copied <= 0L) throw IOException("Export copy verification failed for ${file.name}.")
@@ -208,7 +224,7 @@ class BulkDownloadWorker(
       YoutubeDlEngine.initialize(applicationContext)
       if (!work.mkdirs()) throw IOException("Could not create temporary download folder.")
       val request = YoutubeDLRequest(url).addOption("--no-playlist").addOption("--newline")
-        .addOption("--concurrent-fragments", 4)
+        .addOption("--concurrent-fragments", 2)
         .addOption("-f", YtDlpFormatSelector.formatSelector(quality))
         .addOption("--merge-output-format", "mp4").addOption("--remux-video", "mp4")
         .also { request -> YtDlpFormatSelector.sortExpression(quality)?.let { request.addOption("-S", it) } }
