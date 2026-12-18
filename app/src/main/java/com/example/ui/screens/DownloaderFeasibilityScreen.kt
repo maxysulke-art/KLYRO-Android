@@ -43,6 +43,7 @@ import com.example.data.TranscriptFileExporter
 import com.example.data.SavedTranscript
 import com.example.data.TranscriptFormatOptions
 import com.example.data.YoutubeDlEngine
+import com.example.data.YouTubeUrlNormalizer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -175,12 +176,14 @@ fun DownloaderFeasibilityScreen() {
         status = "Validating YouTube URL…"
         extractionJob = scope.launch {
           try {
+            status = "Validating YouTube URL…"
+            val normalizedUrl = YouTubeUrlNormalizer.normalize(url)
             status = "Checking manual and auto-generated captions…"
             var selectedSource = "YouTube captions"
             transcript = withContext(Dispatchers.IO) {
               YoutubeDlEngine.fetchTranscript(
                 context.applicationContext,
-                url.trim(),
+                normalizedUrl,
                 language,
                 TranscriptFormatOptions(includeTimestamps, mergeParagraphs, keepSoundTags, keepCensoredPlaceholders)
               ) { line ->
