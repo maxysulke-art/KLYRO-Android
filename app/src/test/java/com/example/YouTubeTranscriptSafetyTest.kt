@@ -3,6 +3,8 @@ package com.example
 import com.example.data.TranscriptFormatOptions
 import com.example.data.TranscriptFormatter
 import com.example.data.YouTubeUrlNormalizer
+import com.example.data.TranscriptExtractionPhase
+import com.example.data.TranscriptExtractionState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,5 +50,18 @@ class YouTubeTranscriptSafetyTest {
     assertTrue(output.contains(">> Speaker says"))
     assertTrue(!output.contains("[music]"))
     assertTrue(!output.contains("[ __ ]"))
+  }
+  @Test fun cancellationMovesActiveExtractionToCancelled() {
+    assertEquals(TranscriptExtractionPhase.CANCELLED,
+      TranscriptExtractionState.cancel(TranscriptExtractionPhase.CHECKING_CAPTIONS))
+    assertEquals(TranscriptExtractionPhase.READY,
+      TranscriptExtractionState.cancel(TranscriptExtractionPhase.READY))
+  }
+
+  @Test fun timeoutMovesActiveExtractionToTimedOutAndDoesNotOverrideTerminalState() {
+    assertEquals(TranscriptExtractionPhase.TIMED_OUT,
+      TranscriptExtractionState.timeout(TranscriptExtractionPhase.FORMATTING))
+    assertEquals(TranscriptExtractionPhase.CANCELLED,
+      TranscriptExtractionState.timeout(TranscriptExtractionPhase.CANCELLED))
   }
 }
