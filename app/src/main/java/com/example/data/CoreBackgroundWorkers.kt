@@ -151,7 +151,7 @@ private suspend fun publishOutput(context: Context, file: File, mime: String, re
     val destination = File(folder, file.name)
     BufferedInputStream(file.inputStream(), 64 * 1024).use { input ->
       BufferedOutputStream(destination.outputStream(), 64 * 1024).use { output ->
-        input.copyTo(output, 64 * 1024)
+        copyCancellable(input, output)
       }
     }
     if (!destination.isFile || destination.length() != file.length() || destination.length() <= 0L)
