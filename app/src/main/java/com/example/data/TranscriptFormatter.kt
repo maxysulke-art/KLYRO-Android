@@ -38,7 +38,9 @@ object TranscriptFormatter {
     }
     if (cleaned.isEmpty()) return ""
     return if (options.mergeParagraphs) {
-      cleaned.joinToString(" ") { it.text }.replace(Regex("\\s+"), " ").trim()
+      cleaned.joinToString(" ") { cue ->
+        if (options.includeTimestamps) "[${cue.timestamp}] ${cue.text}" else cue.text
+      }.replace(Regex("\\s+"), " ").trim()
     } else {
       cleaned.joinToString("\n") { cue ->
         if (options.includeTimestamps) "[" + cue.timestamp + "] " + cue.text else cue.text
