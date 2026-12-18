@@ -233,7 +233,7 @@ class BulkDownloadWorker(
               .putInt("downloadProgress", percent).putString("downloadLine", line.trim().ifBlank { "Downloading · ETA " + eta + "s" }).build())
           }
         }
-        if (progress >= 0f && now - lastNotificationAt.get() >= 1_500L) {
+        if (progress >= 0f && DownloadWorkerState.shouldPublishUpdate(lastNotificationAt.get(), now, 1_500L)) {
           lastNotificationAt.set(now)
           runCatching {
             (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
