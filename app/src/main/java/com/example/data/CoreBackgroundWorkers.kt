@@ -38,6 +38,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.util.concurrent.atomic.AtomicLong
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
@@ -46,6 +49,7 @@ import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -91,7 +95,7 @@ private suspend fun executeTracked(
     throw IOException("yt-dlp timed out after 120 minutes; the process was stopped.", timeout)
   } catch (cancelled: CancellationException) {
     runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
-    processJob.cancel()
+    processJob.cancelAndJoin()
     throw cancelled
   } catch (error: Throwable) {
     runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
@@ -203,18 +207,38 @@ class BulkDownloadWorker(
         .addOption("-o", File(work, "%(title).160B [%(id)s].%(ext)s").absolutePath)
       val processId = "klyro-single-${UUID.randomUUID()}"
       setProgress(Data.Builder().putString("stage", "Downloading video").putString("current", url).putInt("downloadProgress", 0).build())
+      val lastProgressAt = AtomicLong(0L)
+      val lastNotificationAt = AtomicLong(0L)
+      var lastPersistedPercent = -1
       executeTracked(request, processId) { progress, eta, line ->
-        if (line.isNotBlank()) { recentOutput += line.trim(); if (recentOutput.size > 20) recentOutput.removeAt(0) }
+        if (line.isNotBlank()) synchronized(recentOutput) {
+          recentOutput += line.trim()
+          if (recentOutput.size > 20) recentOutput.removeAt(0)
+        }
         val percent = progress.toInt().coerceIn(0, 100)
-        setProgressAsync(Data.Builder().putString("stage", "Downloading video").putString("current", url)
-          .putInt("downloadProgress", percent).putString("downloadLine", line.trim().ifBlank { "Downloading · ETA ${eta}s" }).build())
-        if (progress >= 0f) (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-          .notify(NOTIFICATION_ID, createJobNotification(applicationContext, "KLYRO Downloader", "$quality · $percent% · ETA ${eta}s", percent))
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (progress >= 0f && (percent != lastPersistedPercent || now - lastProgressAt.get() >= 1_000L)) {
+          lastPersistedPercent = percent
+          lastProgressAt.set(now)
+          runCatching {
+            setProgressAsync(Data.Builder().putString("stage", "Downloading video").putString("current", url)
+              .putInt("downloadProgress", percent).putString("downloadLine", line.trim().ifBlank { "Downloading · ETA " + eta + "s" }).build())
+          }
+        }
+        if (progress >= 0f && now - lastNotificationAt.get() >= 1_500L) {
+          lastNotificationAt.set(now)
+          runCatching {
+            (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+              .notify(NOTIFICATION_ID, createJobNotification(applicationContext, "KLYRO Downloader", quality + " · " + percent + "% · ETA " + eta + "s", percent))
+          }
+        }
       }
       setProgress(Data.Builder().putString("stage", "Verifying download").putString("current", url).build())
-      val output = findDownloadedMedia(work)
+      val output = withContext(Dispatchers.IO) { findDownloadedMedia(work) }
       if (output.length() <= 0L) throw IOException("Downloaded video is empty.")
-      val path = publishOutput(applicationContext, output, "video/mp4", "KLYRO_Exports")
+      val path = withContext(Dispatchers.IO) {
+        publishOutput(applicationContext, output, "video/mp4", "KLYRO_Exports")
+      }
       val summary = "Download complete · $quality selected; closest available resolution used if exact quality is unavailable."
       setForeground(foregroundInfo(applicationContext, "KLYRO Downloader", summary, 100))
       return Result.success(Data.Builder().putString("summary", summary).putString("savedPath", path)
