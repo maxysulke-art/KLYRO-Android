@@ -93,7 +93,7 @@ object TranscriptFormatter {
           val overlap = longestWordOverlap(oldBody, newBody)
           val suffix = newBody.split(Regex("\\s+")).drop(overlap).joinToString(" ")
           val merged = if (overlap > 0) (oldBody + if (suffix.isBlank()) "" else " " + suffix).trim() else newBody
-          val speaker = if (current.startsWith(">>") || old.startsWith(">>")) ">> " else ""
+          val speaker = if (current.startsWith(">>") && !old.startsWith(">>")) ">> " else ""
           result += cue.copy(text = speaker + merged)
         }
       }
