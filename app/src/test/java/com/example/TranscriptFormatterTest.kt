@@ -14,7 +14,7 @@ Hello <b>world</b>.
 00:01:03.000 --> 00:01:04.000
 Second line.
 """
-    assertEquals("[00:01] Hello world.\\n[01:03] Second line.", TranscriptFormatter.fromCaptionFile(vtt))
+    assertEquals("[00:01] Hello world.\n[01:03] Second line.", TranscriptFormatter.fromCaptionFile(vtt))
   }
 
   @Test fun formatsShortTimestamp() {
@@ -49,6 +49,6 @@ Long video.
 00:00:02,000 --> 00:00:03,000
 Second caption.
 """
-    assertEquals("[00:01] First caption.\\n[00:02] Second caption.", TranscriptFormatter.fromCaptionFile(srt))
+    assertEquals("[00:01] First caption.\n[00:02] Second caption.", TranscriptFormatter.fromCaptionFile(srt))
   }
 }
