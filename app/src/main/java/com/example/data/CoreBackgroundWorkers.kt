@@ -52,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -97,7 +98,7 @@ private suspend fun executeTracked(
     throw IOException("yt-dlp timed out after 120 minutes; the process was stopped.", timeout)
   } catch (cancelled: CancellationException) {
     runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
-    processJob.cancelAndJoin()
+    withContext(NonCancellable) { processJob.cancelAndJoin() }
     throw cancelled
   } catch (error: Throwable) {
     runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
