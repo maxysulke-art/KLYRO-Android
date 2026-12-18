@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.data.TranscriptFormatter
+import com.example.data.TranscriptFormatOptions
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -67,6 +68,62 @@ Repeated line.
 Repeated line.
 """
     assertEquals("[00:01] Repeated line.", TranscriptFormatter.fromCaptionFile(vtt))
+  }
+
+  @Test
+  fun collapsesRollingAutoCaptionOverlapToFinalPhrase() {
+    val vtt = """WEBVTT
+
+00:00:01.000 --> 00:00:02.000
+I think
+
+00:00:02.000 --> 00:00:03.000
+I think this
+
+00:00:03.000 --> 00:00:04.000
+I think this is useful.
+"""
+    assertEquals("[00:01] I think this is useful.", TranscriptFormatter.fromCaptionFile(vtt))
+  }
+
+  @Test
+  fun collapsesRepeatedSpeakerMarkers() {
+    val vtt = """WEBVTT
+
+00:00:01.000 --> 00:00:02.000
+>> >> >> Hello there.
+"""
+    assertEquals("[00:01] >> Hello there.", TranscriptFormatter.fromCaptionFile(vtt))
+  }
+
+  @Test
+  fun soundAndCensoredTagsCanBeRemovedIndependently() {
+    val input = """WEBVTT
+
+00:00:01.000 --> 00:00:02.000
+[music] That was [ __ ] funny. [laughter]
+"""
+    val output = TranscriptFormatter.fromCaptionFile(
+      input,
+      TranscriptFormatOptions(keepSoundTags = false, keepCensoredPlaceholders = false)
+    )
+    assertEquals("[00:01] That was funny.", output)
+  }
+
+  @Test
+  fun supportsMergedParagraphsWithoutTimestamps() {
+    val input = """WEBVTT
+
+00:00:01.000 --> 00:00:02.000
+First sentence.
+
+00:00:03.000 --> 00:00:04.000
+Second sentence.
+"""
+    assertEquals(
+      "First sentence. Second sentence.",
+      TranscriptFormatter.fromCaptionFile(input, TranscriptFormatOptions(includeTimestamps = false, mergeParagraphs = true))
+    )
   }
 
 }
