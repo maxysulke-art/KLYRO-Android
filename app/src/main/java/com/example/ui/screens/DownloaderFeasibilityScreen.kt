@@ -184,11 +184,13 @@ fun DownloaderFeasibilityScreen() {
                 language,
                 TranscriptFormatOptions(includeTimestamps, mergeParagraphs, keepSoundTags, keepCensoredPlaceholders)
               ) { line ->
-                when {
-                  line.startsWith("Requesting one ") -> selectedSource = line
-                  line.contains("Checking captions") -> status = "Checking captions…"
-                  line.contains("Downloading") -> status = "Downloading captions…"
-                  line.contains("Formatting") -> status = "Formatting transcript…"
+                if (line.startsWith("Requesting one ")) selectedSource = line
+                scope.launch {
+                  when {
+                    line.contains("Checking captions") -> status = "Checking captions…"
+                    line.contains("Downloading") -> status = "Downloading captions…"
+                    line.contains("Formatting") -> status = "Formatting transcript…"
+                  }
                 }
               }
             }
@@ -211,9 +213,19 @@ fun DownloaderFeasibilityScreen() {
           }
         }
       }
-    ) { Text(if (busy) "Extracting…" else "Get transcript") }
+    ) { Text("Get transcript") }
 
-    if (busy) CircularProgressIndicator()
+    if (busy) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
+        CircularProgressIndicator()
+        Text(status, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick = { extractionJob?.cancel() }) { Text("Cancel") }
+      }
+    }
     Text(status, style = MaterialTheme.typography.bodyMedium)
 
     if (transcript.isNotBlank()) {
