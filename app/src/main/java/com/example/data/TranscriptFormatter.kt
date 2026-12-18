@@ -27,9 +27,12 @@ object TranscriptFormatter {
       cleanText(cue.text, options).takeIf { it.isNotBlank() }?.let { cue.copy(text = it) }
     })
     if (cleaned.isEmpty()) return ""
-    return if (options.mergeParagraphs) cleaned.joinToString(" ") { it.text }.replace(Regex("\\s+"), " ").trim()
-    else cleaned.joinToString("\n") { cue ->
-      if (options.includeTimestamps) "[\${cue.timestamp}] \${cue.text}" else cue.text
+    return if (options.mergeParagraphs) {
+      cleaned.joinToString(" ") { it.text }.replace(Regex("\\s+"), " ").trim()
+    } else {
+      cleaned.joinToString("\n") { cue ->
+        if (options.includeTimestamps) "[" + cue.timestamp + "] " + cue.text else cue.text
+      }
     }
   }
 
@@ -44,7 +47,7 @@ object TranscriptFormatter {
       if (value.isNotBlank()) output += Cue(timestamp, value)
       text.clear()
     }
-    source.replace("\\r", "").lines().forEach { raw ->
+    source.replace("\r", "").lines().forEach { raw ->
       val line = raw.trim()
       if (line.isEmpty() || line == "WEBVTT" || line.startsWith("NOTE") ||
         line.startsWith("Kind:") || line.startsWith("Language:") ||
@@ -60,8 +63,8 @@ object TranscriptFormatter {
   }
 
   private fun parseJson3(json: String): List<Cue> {
-    val eventPattern = Regex("""\\{\\s*"tStartMs"\\s*:\\s*(\\d+).*?"segs"\\s*:\\s*\\[(.*?)\\]\\s*\\}""", RegexOption.DOT_MATCHES_ALL)
-    val segmentPattern = Regex(""""utf8"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"""")
+    val eventPattern = Regex("""\{\s*"tStartMs"\s*:\s*(\d+).*?"segs"\s*:\s*\[(.*?)\]\s*\}""", RegexOption.DOT_MATCHES_ALL)
+    val segmentPattern = Regex(""""utf8"\s*:\s*"((?:\\.|[^"\\])*)"""")
     return eventPattern.findAll(json).mapNotNull { event ->
       val seconds = (event.groupValues[1].toLongOrNull()?.div(1000L) ?: 0L).coerceAtLeast(0L)
       val text = buildString {
@@ -89,7 +92,7 @@ object TranscriptFormatter {
         else -> {
           val overlap = longestWordOverlap(oldBody, newBody)
           val suffix = newBody.split(Regex("\\s+")).drop(overlap).joinToString(" ")
-          val merged = if (overlap > 0) (oldBody + if (suffix.isBlank()) "" else " $suffix").trim() else newBody
+          val merged = if (overlap > 0) (oldBody + if (suffix.isBlank()) "" else " " + suffix).trim() else newBody
           val speaker = if (current.startsWith(">>") || old.startsWith(">>")) ">> " else ""
           result += cue.copy(text = speaker + merged)
         }
@@ -109,7 +112,7 @@ object TranscriptFormatter {
 
   private fun normalizeSpeaker(value: String): String {
     val body = value.replace(Regex("^(?:\\s*>>\\s*)+"), "").trim()
-    return if (value.trimStart().startsWith(">>")) ">> $body" else body
+    return if (value.trimStart().startsWith(">>")) ">> " + body else body
   }
 
   private fun cleanText(value: String, options: TranscriptFormatOptions): String {
@@ -121,11 +124,11 @@ object TranscriptFormatter {
   }
 
   private fun decodeJsonString(value: String): String {
-    val unicodeDecoded = Regex("""\\\\u([0-9a-fA-F]{4})""").replace(value) {
+    val unicodeDecoded = Regex("""\\u([0-9a-fA-F]{4})""").replace(value) {
       it.groupValues[1].toInt(16).toChar().toString()
     }
-    return unicodeDecoded.replace("\\\\n", "\n").replace("\\\\r", "\r")
-      .replace("\\\\t", "\t").replace("\\\\\"", "\"").replace("\\\\\\\\", "\\\\")
+    return unicodeDecoded.replace("\\n", "\n").replace("\\r", "\r")
+      .replace("\\t", "\t").replace("\\\"", "\"").replace("\\\\", "\\")
   }
 
   private fun formatTimestamp(value: String): String {
