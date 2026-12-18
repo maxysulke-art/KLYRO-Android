@@ -18,8 +18,8 @@ object TranscriptFormatter {
     }
     return cues.mapNotNull { cue ->
       val text = cleanText(cue.text)
-      text.takeIf { it.isNotBlank() }?.let { "[${cue.timestamp}] $it" }
-    }.joinToString("\\n")
+      text.takeIf { it.isNotBlank() }?.let { "[" + cue.timestamp + "] " + it }
+    }.joinToString("\n")
   }
 
   private data class Cue(val timestamp: String, val text: String)
@@ -34,7 +34,7 @@ object TranscriptFormatter {
       text.clear()
     }
 
-    source.replace("\\r", "").lines().forEach { raw ->
+    source.replace("\r", "").lines().forEach { raw ->
       val line = raw.trim()
       if (line.isEmpty() || line == "WEBVTT" || line.startsWith("NOTE") ||
         line.startsWith("Kind:") || line.startsWith("Language:") ||
@@ -56,8 +56,8 @@ object TranscriptFormatter {
   }
 
   private fun parseJson3(json: String): List<Cue> {
-    val eventPattern = Regex("""\\{\\s*"tStartMs"\\s*:\\s*(\\d+).*?"segs"\\s*:\\s*\\[(.*?)\\]\\s*\\}""", RegexOption.DOT_MATCHES_ALL)
-    val segmentPattern = Regex(""""utf8"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"""")
+    val eventPattern = Regex("""\{\s*"tStartMs"\s*:\s*(\d+).*?"segs"\s*:\s*\[(.*?)\]\s*\}""", RegexOption.DOT_MATCHES_ALL)
+    val segmentPattern = Regex(""""utf8"\s*:\s*"((?:\\.|[^"\\])*)"""")
     return eventPattern.findAll(json).mapNotNull { event ->
       val seconds = (event.groupValues[1].toLongOrNull()?.div(1000L) ?: 0L).coerceAtLeast(0L)
       val text = buildString {
@@ -79,11 +79,11 @@ object TranscriptFormatter {
       .trim()
 
   private fun decodeJsonString(value: String): String {
-    val unicodeDecoded = Regex("""\\\\u([0-9a-fA-F]{4})""").replace(value) {
+    val unicodeDecoded = Regex("""\\u([0-9a-fA-F]{4})""").replace(value) {
       it.groupValues[1].toInt(16).toChar().toString()
     }
-    return unicodeDecoded.replace("\\\\n", "\\n").replace("\\\\r", "\\r")
-      .replace("\\\\t", "\\t").replace("\\\\\"", "\"").replace("\\\\\\\\", "\\\\")
+    return unicodeDecoded.replace("\\n", "\n").replace("\\r", "\r")
+      .replace("\\t", "\t").replace("\\\"", "\"").replace("\\\\", "\\")
   }
 
   private fun formatTimestamp(value: String): String {
