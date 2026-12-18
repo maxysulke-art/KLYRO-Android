@@ -12,10 +12,10 @@ class YtDlpFormatSelectorTest {
   }
 
   @Test fun usesNonDeprecatedMuxableSelectorForEveryQuality() {
-    assertEquals("bv*[height<=360]+ba/b[height<=360]/best[height<=360]/best", YtDlpFormatSelector.formatSelector("360p"))
-    assertEquals("bv*[height<=480]+ba/b[height<=480]/best[height<=480]/best", YtDlpFormatSelector.formatSelector("480p"))
-    assertEquals("bv*[height<=720]+ba/b[height<=720]/best[height<=720]/best", YtDlpFormatSelector.formatSelector("720p"))
-    assertEquals("bv*[height<=1080]+ba/b[height<=1080]/best[height<=1080]/best", YtDlpFormatSelector.formatSelector("1080p"))
+    assertEquals("bv*[height<=360]+ba/b[height<=360]/best[height<=360]", YtDlpFormatSelector.formatSelector("360p"))
+    assertEquals("bv*[height<=480]+ba/b[height<=480]/best[height<=480]", YtDlpFormatSelector.formatSelector("480p"))
+    assertEquals("bv*[height<=720]+ba/b[height<=720]/best[height<=720]", YtDlpFormatSelector.formatSelector("720p"))
+    assertEquals("bv*[height<=1080]+ba/b[height<=1080]/best[height<=1080]", YtDlpFormatSelector.formatSelector("1080p"))
     assertEquals("bv*+ba/b", YtDlpFormatSelector.formatSelector("Best"))
   }
 
