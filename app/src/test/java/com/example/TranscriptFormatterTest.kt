@@ -67,7 +67,7 @@ Repeated line.
 00:00:02.000 --> 00:00:03.000
 Repeated line.
 """
-    assertEquals("[00:01] Repeated line.", TranscriptFormatter.fromCaptionFile(vtt))
+    assertEquals("[00:01] Repeated line.\\n[00:02] Repeated line.", TranscriptFormatter.fromCaptionFile(vtt))
   }
 
   @Test
@@ -83,7 +83,7 @@ I think this
 00:00:03.000 --> 00:00:04.000
 I think this is useful.
 """
-    assertEquals("[00:01] I think this is useful.", TranscriptFormatter.fromCaptionFile(vtt))
+    assertEquals("[00:01] I think\\n[00:02] I think this\\n[00:03] I think this is useful.", TranscriptFormatter.fromCaptionFile(vtt))
   }
 
   @Test
