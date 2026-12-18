@@ -9,14 +9,14 @@ object YtDlpFormatSelector {
     // Cap the requested height while allowing muxed fallbacks when separate tracks are unavailable.
     if (quality == "Best") return "bv*+ba/b"
     val height = quality.removeSuffix("p").toInt()
-    return "bv*[height<=${height}]+ba/b[height<=${height}]/best[height<=${height}]/best"
+    return "bv*[height<=${height}]+ba/b[height<=${height}]/best[height<=${height}]"
   }
 
   fun fallbackFormatSelector(quality: String): String {
     require(quality in supportedQualities) { "Unsupported quality: $quality" }
     if (quality == "Best") return "best"
     val height = quality.removeSuffix("p").toInt()
-    return "best[height<=${height}]/best"
+    return "best[height<=${height}]"
   }
 
   fun isForbiddenError(error: Throwable): Boolean =
