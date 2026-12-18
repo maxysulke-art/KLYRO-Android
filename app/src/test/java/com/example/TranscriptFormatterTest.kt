@@ -97,6 +97,19 @@ I think this is useful.
   }
 
   @Test
+  fun repeatedSpeakerTurnMarkerAppearsOnlyAtStartOfTurn() {
+    val vtt = """WEBVTT
+
+00:00:01.000 --> 00:00:02.000
+>> Hello
+
+00:00:02.000 --> 00:00:03.000
+>> there.
+"""
+    assertEquals("[00:01] >> Hello\n[00:02] there.", TranscriptFormatter.fromCaptionFile(vtt))
+  }
+
+  @Test
   fun soundAndCensoredTagsCanBeRemovedIndependently() {
     val input = """WEBVTT
 
