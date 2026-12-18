@@ -146,7 +146,7 @@ fun DownloaderFeasibilityScreen() {
     )
     Text("Transcript cleanup & export", style = MaterialTheme.typography.titleMedium)
     Row(verticalAlignment = Alignment.CenterVertically) {
-      Checkbox(checked = includeTimestamps, onCheckedChange = { includeTimestamps = it }, enabled = !busy && transcript.isBlank())
+      Checkbox(checked = includeTimestamps, onCheckedChange = { includeTimestamps = it }, enabled = !busy)
       Text("Include timestamps")
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -221,7 +221,7 @@ fun DownloaderFeasibilityScreen() {
           }
         }
       }
-    ) { Text("Get transcript") }
+    ) { Text(if (transcript.isNotBlank()) "Apply cleanup" else "Get transcript") }
 
     if (busy) {
       Row(
