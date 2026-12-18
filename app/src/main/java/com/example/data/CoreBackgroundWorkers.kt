@@ -93,7 +93,7 @@ private suspend fun executeTracked(
     withTimeout(SOURCE_TIMEOUT_MS) { processJob.await() }
   } catch (timeout: TimeoutCancellationException) {
     runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
-    processJob.cancel()
+    processJob.cancelAndJoin()
     throw IOException("yt-dlp timed out after 120 minutes; the process was stopped.", timeout)
   } catch (cancelled: CancellationException) {
     runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
@@ -149,13 +149,18 @@ private suspend fun publishOutput(context: Context, file: File, mime: String, re
     val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), relativeFolder)
     if (!folder.exists() && !folder.mkdirs()) throw IOException("Could not create Movies/${relativeFolder}/.")
     val destination = File(folder, file.name)
-    BufferedInputStream(file.inputStream(), 64 * 1024).use { input ->
-      BufferedOutputStream(destination.outputStream(), 64 * 1024).use { output ->
-        copyCancellable(input, output)
+    try {
+      BufferedInputStream(file.inputStream(), 64 * 1024).use { input ->
+        BufferedOutputStream(destination.outputStream(), 64 * 1024).use { output ->
+          copyCancellable(input, output)
+        }
       }
+      if (!destination.isFile || destination.length() != file.length() || destination.length() <= 0L)
+        throw IOException("Export verification failed: " + destination.absolutePath)
+    } catch (error: Throwable) {
+      runCatching { destination.delete() }
+      throw error
     }
-    if (!destination.isFile || destination.length() != file.length() || destination.length() <= 0L)
-      throw IOException("Export verification failed: ${destination.absolutePath}")
     return destination.absolutePath
   }
   // MediaStore.Files is a generic collection and modern Android restricts its
