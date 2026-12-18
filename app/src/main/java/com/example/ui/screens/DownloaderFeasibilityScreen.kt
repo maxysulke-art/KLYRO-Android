@@ -213,6 +213,7 @@ fun DownloaderFeasibilityScreen() {
             }
           } finally {
             busy = false
+            extractionJob = null
           }
         }
       }
@@ -226,7 +227,14 @@ fun DownloaderFeasibilityScreen() {
       ) {
         CircularProgressIndicator()
         Text(status, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        OutlinedButton(onClick = { extractionJob?.cancel() }) { Text("Cancel") }
+        OutlinedButton(onClick = {
+          // Reset immediately; coroutine cancellation also destroys the active yt-dlp process.
+          extractionJob?.cancel()
+          extractionJob = null
+          transcript = ""
+          busy = false
+          status = "Extraction cancelled."
+        }) { Text("Cancel") }
       }
     }
     Text(status, style = MaterialTheme.typography.bodyMedium)
