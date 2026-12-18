@@ -6,9 +6,10 @@ object YtDlpFormatSelector {
 
   fun formatSelector(quality: String): String {
     require(quality in supportedQualities) { "Unsupported quality: $quality" }
-    // bv* supports video-only and already-muxed video formats; ba is preferred when
-    // a separate audio stream exists. This avoids the deprecated bare "-f best".
-    return "bv*+ba/b"
+    // Cap the requested height while allowing muxed fallbacks when separate tracks are unavailable.
+    if (quality == "Best") return "bv*+ba/b"
+    val height = quality.removeSuffix("p").toInt()
+    return "bv*[height<=${height}]+ba/b[height<=${height}]/best[height<=${height}]/best"
   }
 
   fun sortExpression(quality: String): String? {
