@@ -42,6 +42,7 @@ import java.util.Locale
 import com.example.data.TranscriptFileExporter
 import com.example.data.SavedTranscript
 import com.example.data.TranscriptFormatOptions
+import com.example.data.ErrorDetailsFormatter
 import com.example.data.YoutubeDlEngine
 import com.example.data.YouTubeUrlNormalizer
 import kotlinx.coroutines.CancellationException
@@ -61,6 +62,7 @@ fun DownloaderFeasibilityScreen() {
   var busy by remember { mutableStateOf(false) }
   var extractionJob by remember { mutableStateOf<Job?>(null) }
   var status by remember { mutableStateOf("Preparing transcript extractor…") }
+  var errorDetails by remember { mutableStateOf("") }
   var transcript by remember { mutableStateOf("") }
   var savedPath by remember { mutableStateOf("") }
   var savedTranscript by remember { mutableStateOf<SavedTranscript?>(null) }
@@ -172,6 +174,7 @@ fun DownloaderFeasibilityScreen() {
       onClick = {
         busy = true
         transcript = ""
+        errorDetails = ""
         savedPath = ""
         status = "Validating YouTube URL…"
         extractionJob = scope.launch {
@@ -202,6 +205,7 @@ fun DownloaderFeasibilityScreen() {
           } catch (cancelled: CancellationException) {
             status = "Extraction cancelled."
           } catch (error: Throwable) {
+            errorDetails = ErrorDetailsFormatter.format(error)
             val message = error.message.orEmpty()
             status = when {
               message.contains("no captions", true) -> "This video does not provide captions in the available languages."
@@ -238,6 +242,17 @@ fun DownloaderFeasibilityScreen() {
       }
     }
     Text(status, style = MaterialTheme.typography.bodyMedium)
+    if (errorDetails.isNotBlank()) {
+      Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.errorContainer) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(errorDetails, style = MaterialTheme.typography.bodySmall)
+          OutlinedButton(onClick = {
+            clipboard.setText(AnnotatedString(errorDetails))
+            status = "Full error details copied."
+          }) { Text("Copy full error details") }
+        }
+      }
+    }
 
     if (transcript.isNotBlank()) {
       Text("Transcript preview", style = MaterialTheme.typography.titleMedium)
