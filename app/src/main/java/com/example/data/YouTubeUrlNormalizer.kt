@@ -6,11 +6,13 @@ import java.net.URI
 object YouTubeUrlNormalizer {
   fun normalize(input: String): String {
     var value = input.trim()
-    value = value.trim { ch ->
+    val edgePunctuation = { ch: Char ->
       ch.isWhitespace() || ch == 39.toChar() || ch == 34.toChar() || ch == 96.toChar() ||
         ch == ',' || ch == ';' || ch == '.' || ch == ')' || ch == ']' || ch == '>'
     }
-    value = value.removePrefix("://")
+    value = value.trim(edgePunctuation)
+    while (value.startsWith("://")) value = value.removePrefix("://").trimStart()
+    value = value.trim(edgePunctuation)
     when {
       value.startsWith("youtu.be/", ignoreCase = true) -> value = "https://$value"
       value.startsWith("www.youtube.com/", ignoreCase = true) ||
