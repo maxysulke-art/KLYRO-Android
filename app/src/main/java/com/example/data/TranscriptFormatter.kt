@@ -23,9 +23,11 @@ object TranscriptFormatter {
     if (trimmed.isEmpty()) return ""
     val jsonCues = if (trimmed.startsWith("{")) runCatching { parseJson3(trimmed) }.getOrNull() else null
     val cues = jsonCues?.takeIf { it.isNotEmpty() } ?: parseTextCaptions(trimmed)
-    val cleaned = collapseRollingLines(cues.mapNotNull { cue ->
+    // Keep formatting linear in caption count. Rolling-overlap deduplication repeatedly
+    // split and compared growing cue strings, which became quadratic on long transcripts.
+    val cleaned = cues.mapNotNull { cue ->
       cleanText(cue.text, options).takeIf { it.isNotBlank() }?.let { cue.copy(text = it) }
-    })
+    }
     if (cleaned.isEmpty()) return ""
     return if (options.mergeParagraphs) {
       cleaned.joinToString(" ") { it.text }.replace(Regex("\\s+"), " ").trim()
