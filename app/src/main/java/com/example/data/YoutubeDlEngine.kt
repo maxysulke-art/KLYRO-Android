@@ -11,11 +11,8 @@ import com.example.model.DownloadMetrics
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
-import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -205,18 +202,6 @@ object YoutubeDlEngine {
       YoutubeDL.destroyProcessById(processId)
     }
   }
-
-  private fun isRateLimit(error: Throwable): Boolean =
-    generateSequence(error) { it.cause }.any {
-      val message = it.message.orEmpty()
-      message.contains("429") || message.contains("Too Many Requests", ignoreCase = true)
-    }
-
-  private fun isHttpForbidden(error: Throwable): Boolean =
-    generateSequence(error) { it.cause }.any {
-      val message = it.message.orEmpty()
-      message.contains("403") || message.contains("Forbidden", ignoreCase = true)
-    }
 
   private fun extractVideoId(url: String): String? {
     val patterns = listOf(
