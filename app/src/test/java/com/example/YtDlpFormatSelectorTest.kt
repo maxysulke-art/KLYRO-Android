@@ -12,10 +12,11 @@ class YtDlpFormatSelectorTest {
   }
 
   @Test fun usesNonDeprecatedMuxableSelectorForEveryQuality() {
-    YtDlpFormatSelector.supportedQualities.forEach {
-      assertEquals("bv*+ba/b", YtDlpFormatSelector.formatSelector(it))
-      assertTrue(YtDlpFormatSelector.formatSelector(it) != "best")
-    }
+    assertEquals("bv*[height<=360]+ba/b[height<=360]/best[height<=360]/best", YtDlpFormatSelector.formatSelector("360p"))
+    assertEquals("bv*[height<=480]+ba/b[height<=480]/best[height<=480]/best", YtDlpFormatSelector.formatSelector("480p"))
+    assertEquals("bv*[height<=720]+ba/b[height<=720]/best[height<=720]/best", YtDlpFormatSelector.formatSelector("720p"))
+    assertEquals("bv*[height<=1080]+ba/b[height<=1080]/best[height<=1080]/best", YtDlpFormatSelector.formatSelector("1080p"))
+    assertEquals("bv*+ba/b", YtDlpFormatSelector.formatSelector("Best"))
   }
 
   @Test fun sortsTowardSelectedHeightAndLeavesBestUnsorted() {
@@ -24,6 +25,13 @@ class YtDlpFormatSelectorTest {
     assertEquals("height~720", YtDlpFormatSelector.sortExpression("720p"))
     assertEquals("height~1080", YtDlpFormatSelector.sortExpression("1080p"))
     assertNull(YtDlpFormatSelector.sortExpression("Best"))
+  }
+
+  @Test fun fallbackFormatIsHeightBoundedAndForbiddenDetectionIsSpecific() {
+    assertEquals("best[height<=720]/best", YtDlpFormatSelector.fallbackFormatSelector("720p"))
+    assertEquals("best", YtDlpFormatSelector.fallbackFormatSelector("Best"))
+    assertTrue(YtDlpFormatSelector.isForbiddenError(IllegalStateException("HTTP Error 403: Forbidden")))
+    assertTrue(!YtDlpFormatSelector.isForbiddenError(IllegalStateException("HTTP Error 429")))
   }
 
   @Test fun translatesCommonYoutubeFailures() {
