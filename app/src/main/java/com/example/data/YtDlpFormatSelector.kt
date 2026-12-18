@@ -12,6 +12,20 @@ object YtDlpFormatSelector {
     return "bv*[height<=${height}]+ba/b[height<=${height}]/best[height<=${height}]/best"
   }
 
+  fun fallbackFormatSelector(quality: String): String {
+    require(quality in supportedQualities) { "Unsupported quality: $quality" }
+    if (quality == "Best") return "best"
+    val height = quality.removeSuffix("p").toInt()
+    return "best[height<=${height}]/best"
+  }
+
+  fun isForbiddenError(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.any {
+      it.message.orEmpty().let { message ->
+        message.contains("403") || message.contains("Forbidden", ignoreCase = true)
+      }
+    }
+
   fun sortExpression(quality: String): String? {
     require(quality in supportedQualities) { "Unsupported quality: $quality" }
     if (quality == "Best") return null
