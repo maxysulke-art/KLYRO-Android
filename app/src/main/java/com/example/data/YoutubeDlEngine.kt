@@ -274,11 +274,6 @@ object YoutubeDlEngine {
     val caption = workDir.walkTopDown()
       .filter { it.isFile && it.extension.lowercase() in setOf("vtt", "srt", "ttml", "srv3") }
       .maxByOrNull { it.lastModified() }
-    if (caption == null && rateLimited) {
-      throw IOException(
-        "YouTube rate-limited the caption request (HTTP 429). No fallback requests were sent. Wait before trying again."
-      )
-    }
     return caption?.readText(Charsets.UTF_8)
   }
 
