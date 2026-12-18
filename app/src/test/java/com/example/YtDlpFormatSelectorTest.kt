@@ -28,7 +28,7 @@ class YtDlpFormatSelectorTest {
   }
 
   @Test fun fallbackFormatIsHeightBoundedAndForbiddenDetectionIsSpecific() {
-    assertEquals("best[height<=720]/best", YtDlpFormatSelector.fallbackFormatSelector("720p"))
+    assertEquals("best[height<=720]", YtDlpFormatSelector.fallbackFormatSelector("720p"))
     assertEquals("best", YtDlpFormatSelector.fallbackFormatSelector("Best"))
     assertTrue(YtDlpFormatSelector.isForbiddenError(IllegalStateException("HTTP Error 403: Forbidden")))
     assertTrue(!YtDlpFormatSelector.isForbiddenError(IllegalStateException("HTTP Error 429")))
