@@ -170,10 +170,19 @@ fun DownloaderFeasibilityScreen() {
         status = "Checking manual and auto-generated captions…"
         scope.launch {
           try {
+            var selectedSource = "YouTube captions"
             transcript = withContext(Dispatchers.IO) {
-              YoutubeDlEngine.fetchTranscript(context.applicationContext, url.trim(), language) { }
+              YoutubeDlEngine.fetchTranscript(
+                context.applicationContext,
+                url.trim(),
+                language,
+                TranscriptFormatOptions(includeTimestamps, mergeParagraphs, keepSoundTags, keepCensoredPlaceholders)
+              ) { line ->
+                if (line.startsWith("Requesting one ")) selectedSource = line
+              }
             }
-            status = "Transcript ready."
+            captionSource = selectedSource
+            status = "Transcript ready · " + selectedSource
           } catch (error: Exception) {
             val message = error.message.orEmpty()
             status = when {
