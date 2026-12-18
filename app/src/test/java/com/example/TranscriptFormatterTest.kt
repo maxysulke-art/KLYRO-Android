@@ -141,7 +141,14 @@ Second sentence.
 
   @Test
   fun preservesTimestampsWhenParagraphsAreMerged() {
-    val input = """WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nFirst sentence.\n\n00:00:03.000 --> 00:00:04.000\nSecond sentence.\n"""
+    val input = """WEBVTT
+
+00:00:01.000 --> 00:00:02.000
+First sentence.
+
+00:00:03.000 --> 00:00:04.000
+Second sentence.
+"""
     assertEquals(
       "[00:01] First sentence. [00:03] Second sentence.",
       TranscriptFormatter.fromCaptionFile(input, TranscriptFormatOptions(includeTimestamps = true, mergeParagraphs = true))
