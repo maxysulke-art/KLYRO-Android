@@ -25,8 +25,16 @@ object TranscriptFormatter {
     val cues = jsonCues?.takeIf { it.isNotEmpty() } ?: parseTextCaptions(trimmed)
     // Keep formatting linear in caption count. Rolling-overlap deduplication repeatedly
     // split and compared growing cue strings, which became quadratic on long transcripts.
+    var previousCueHadSpeakerMarker = false
     val cleaned = cues.mapNotNull { cue ->
-      cleanText(cue.text, options).takeIf { it.isNotBlank() }?.let { cue.copy(text = it) }
+      val cleanedText = cleanText(cue.text, options)
+      if (cleanedText.isBlank()) return@mapNotNull null
+      val hasSpeakerMarker = cleanedText.startsWith(">>")
+      val displayText = if (hasSpeakerMarker && previousCueHadSpeakerMarker) {
+        cleanedText.removePrefix(">>").trimStart()
+      } else cleanedText
+      previousCueHadSpeakerMarker = hasSpeakerMarker
+      cue.copy(text = displayText)
     }
     if (cleaned.isEmpty()) return ""
     return if (options.mergeParagraphs) {
