@@ -2,84 +2,131 @@ package com.example.data
 
 import java.io.File
 
-/** Converts WebVTT/SRT/YouTube JSON3 caption data into timestamped plain text. */
+data class TranscriptFormatOptions(
+  val includeTimestamps: Boolean = true,
+  val mergeParagraphs: Boolean = false,
+  val keepSoundTags: Boolean = true,
+  val keepCensoredPlaceholders: Boolean = true
+)
+
 object TranscriptFormatter {
   private val timestampPattern = Regex("^((?:\\d{1,2}:)?\\d{2}:\\d{2})[.,]\\d{3}\\s*-->")
   private val tagPattern = Regex("<[^>]+>")
+  private val soundTagPattern = Regex("(?i)\\[(?:music|laughter|laughing|cheering|screaming|applause|noise|inaudible)\\]")
+  private val censoredPattern = Regex("\\[\\s*_+\\s*\\]")
 
   fun fromCaptionFile(file: File): String = fromCaptionFile(file.readText(Charsets.UTF_8))
+  fun fromCaptionFile(source: String): String = fromCaptionFile(source, TranscriptFormatOptions())
 
-  fun fromCaptionFile(source: String): String {
+  fun fromCaptionFile(source: String, options: TranscriptFormatOptions): String {
     val trimmed = source.trim()
     if (trimmed.isEmpty()) return ""
-    if (trimmed.startsWith("{")) {
-      runCatching { fromJson3(trimmed) }.getOrNull()?.takeIf { it.isNotBlank() }?.let { return it }
+    val jsonCues = if (trimmed.startsWith("{")) runCatching { parseJson3(trimmed) }.getOrNull() else null
+    val cues = jsonCues?.takeIf { it.isNotEmpty() } ?: parseTextCaptions(trimmed)
+    val cleaned = collapseRollingLines(cues.mapNotNull { cue ->
+      cleanText(cue.text, options).takeIf { it.isNotBlank() }?.let { cue.copy(text = it) }
+    })
+    if (cleaned.isEmpty()) return ""
+    return if (options.mergeParagraphs) cleaned.joinToString(" ") { it.text }.replace(Regex("\\s+"), " ").trim()
+    else cleaned.joinToString("\n") { cue ->
+      if (options.includeTimestamps) "[\${cue.timestamp}] \${cue.text}" else cue.text
     }
-    val lines = trimmed.replace("\r", "").lines()
-    val output = mutableListOf<String>()
-    var currentTimestamp: String? = null
-    val cueText = mutableListOf<String>()
-
-    fun flush() {
-      val text = cleanText(cueText.joinToString(" "))
-      if (text.isNotBlank()) {
-        val line = "[${currentTimestamp ?: "00:00"}] $text"
-        if (output.lastOrNull()?.substringAfter("] ") != text) output += line
-      }
-      cueText.clear()
-      currentTimestamp = null
-    }
-
-    for (line in lines) {
-      val value = line.trim()
-      if (value.isEmpty() || value == "WEBVTT" || value.startsWith("NOTE") ||
-        value.startsWith("Kind:") || value.startsWith("Language:") ||
-        value.matches(Regex("\\d+")) || value.startsWith("STYLE") || value.startsWith("REGION")
-      ) continue
-      val match = timestampPattern.find(value)
-      if (match != null) {
-        flush()
-        currentTimestamp = formatTimestamp(match.groupValues[1])
-      } else if (value.contains("-->")) {
-        flush()
-      } else {
-        cueText += value
-      }
-    }
-    flush()
-    return output.joinToString("\n")
   }
 
-  private fun fromJson3(json: String): String {
-    val eventPattern = Regex("""\{\s*"tStartMs"\s*:\s*(\d+).*?"segs"\s*:\s*\[(.*?)\]\s*\}""", RegexOption.DOT_MATCHES_ALL)
-    val segmentPattern = Regex(""""utf8"\s*:\s*"((?:\\.|[^"\\])*)"""")
-    val output = mutableListOf<String>()
-    for (event in eventPattern.findAll(json)) {
+  private data class Cue(val timestamp: String, val text: String)
+
+  private fun parseTextCaptions(source: String): List<Cue> {
+    val output = mutableListOf<Cue>()
+    var timestamp = "00:00"
+    val text = mutableListOf<String>()
+    fun flush() {
+      val value = text.joinToString(" ").trim()
+      if (value.isNotBlank()) output += Cue(timestamp, value)
+      text.clear()
+    }
+    source.replace("\\r", "").lines().forEach { raw ->
+      val line = raw.trim()
+      if (line.isEmpty() || line == "WEBVTT" || line.startsWith("NOTE") ||
+        line.startsWith("Kind:") || line.startsWith("Language:") ||
+        line.matches(Regex("\\d+")) || line.startsWith("STYLE") || line.startsWith("REGION")
+      ) return@forEach
+      val match = timestampPattern.find(line)
+      if (match != null) { flush(); timestamp = formatTimestamp(match.groupValues[1]) }
+      else if (line.contains("-->")) flush()
+      else text += line
+    }
+    flush()
+    return output
+  }
+
+  private fun parseJson3(json: String): List<Cue> {
+    val eventPattern = Regex("""\\{\\s*"tStartMs"\\s*:\\s*(\\d+).*?"segs"\\s*:\\s*\\[(.*?)\\]\\s*\\}""", RegexOption.DOT_MATCHES_ALL)
+    val segmentPattern = Regex(""""utf8"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"""")
+    return eventPattern.findAll(json).mapNotNull { event ->
       val seconds = (event.groupValues[1].toLongOrNull()?.div(1000L) ?: 0L).coerceAtLeast(0L)
       val text = buildString {
-        for (segment in segmentPattern.findAll(event.groupValues[2])) {
-          append(decodeJsonString(segment.groupValues[1]))
-        }
+        segmentPattern.findAll(event.groupValues[2]).forEach { append(decodeJsonString(it.groupValues[1])) }
       }.trim()
-      if (text.isBlank()) continue
-      val cleaned = cleanText(text)
-      val line = "[" + formatSeconds(seconds) + "] " + cleaned
-      if (output.lastOrNull()?.substringAfter("] ") != cleaned) output += line
+      text.takeIf { it.isNotBlank() }?.let { Cue(formatSeconds(seconds), it) }
+    }.toList()
+  }
+
+  private fun collapseRollingLines(cues: List<Cue>): List<Cue> {
+    val result = mutableListOf<Cue>()
+    for (cue in cues) {
+      val current = normalizeSpeaker(cue.text)
+      if (current.isBlank()) continue
+      if (result.isEmpty()) { result += cue.copy(text = current); continue }
+      val previous = result.last()
+      val old = previous.text
+      val oldBody = old.removePrefix(">>").trim()
+      val newBody = current.removePrefix(">>").trim()
+      when {
+        old.equals(current, ignoreCase = true) -> Unit
+        newBody.startsWith(oldBody, ignoreCase = true) && oldBody.isNotBlank() ->
+          result[result.lastIndex] = previous.copy(text = current)
+        oldBody.startsWith(newBody, ignoreCase = true) && newBody.isNotBlank() -> Unit
+        else -> {
+          val overlap = longestWordOverlap(oldBody, newBody)
+          val suffix = newBody.split(Regex("\\s+")).drop(overlap).joinToString(" ")
+          val merged = if (overlap > 0) (oldBody + if (suffix.isBlank()) "" else " $suffix").trim() else newBody
+          val speaker = if (current.startsWith(">>") || old.startsWith(">>")) ">> " else ""
+          result += cue.copy(text = speaker + merged)
+        }
+      }
     }
-    return output.joinToString("\n")
+    return result
+  }
+
+  private fun longestWordOverlap(left: String, right: String): Int {
+    val a = left.split(Regex("\\s+")).filter(String::isNotBlank)
+    val b = right.split(Regex("\\s+")).filter(String::isNotBlank)
+    for (count in minOf(a.size, b.size) downTo 1) {
+      if (a.takeLast(count).joinToString(" ").equals(b.take(count).joinToString(" "), true)) return count
+    }
+    return 0
+  }
+
+  private fun normalizeSpeaker(value: String): String {
+    val body = value.replace(Regex("^(?:\\s*>>\\s*)+"), "").trim()
+    return if (value.trimStart().startsWith(">>")) ">> $body" else body
+  }
+
+  private fun cleanText(value: String, options: TranscriptFormatOptions): String {
+    var text = tagPattern.replace(value, "").replace("&amp;", "&").replace("&lt;", "<")
+      .replace("&gt;", ">").replace("&nbsp;", " ").replace(Regex("\\s+"), " ").trim()
+    if (!options.keepSoundTags) text = soundTagPattern.replace(text, "").replace(Regex("\\s+"), " ").trim()
+    if (!options.keepCensoredPlaceholders) text = censoredPattern.replace(text, "").replace(Regex("\\s+"), " ").trim()
+    return normalizeSpeaker(text)
   }
 
   private fun decodeJsonString(value: String): String {
-    val unicodeDecoded = Regex("""\\u([0-9a-fA-F]{4})""").replace(value) { match ->
-      match.groupValues[1].toInt(16).toChar().toString()
+    val unicodeDecoded = Regex("""\\\\u([0-9a-fA-F]{4})""").replace(value) {
+      it.groupValues[1].toInt(16).toChar().toString()
     }
-    return unicodeDecoded.replace("\\n", "\n").replace("\\r", "\r")
-      .replace("\\t", "\t").replace("\\\"", "\"").replace("\\\\", "\\")
+    return unicodeDecoded.replace("\\\\n", "\n").replace("\\\\r", "\r")
+      .replace("\\\\t", "\t").replace("\\\\\"", "\"").replace("\\\\\\\\", "\\\\")
   }
-
-  private fun cleanText(value: String): String =
-    tagPattern.replace(value, "").replace("&amp;", "&").replace("&lt;", "<")
-      .replace("&gt;", ">").replace("&nbsp;", " ").replace(Regex("\\s+"), " ").trim()
 
   private fun formatTimestamp(value: String): String {
     val parts = value.split(":").mapNotNull { it.toIntOrNull() }
