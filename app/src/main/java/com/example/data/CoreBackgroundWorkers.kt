@@ -217,12 +217,13 @@ class BulkDownloadWorker(
   params: WorkerParameters
 ) : CoroutineWorker(context, params) {
   override suspend fun doWork(): Result {
-    val url = inputData.getString("url")?.trim().orEmpty()
+    val rawUrl = inputData.getString("url").orEmpty()
+    val url = runCatching { YouTubeUrlNormalizer.normalize(rawUrl) }.getOrElse {
+      return Result.failure(Data.Builder().putString("error", it.message ?: "Enter a valid YouTube video URL.").build())
+    }
     val quality = inputData.getString("quality") ?: "1080p"
     if (quality !in YtDlpFormatSelector.supportedQualities)
       return Result.failure(Data.Builder().putString("error", "Unsupported quality: $quality").build())
-    if (url.isBlank() || (!url.startsWith("https://") && !url.startsWith("http://")))
-      return Result.failure(Data.Builder().putString("error", "Enter one valid HTTP(S) video URL.").build())
     val work = File(applicationContext.cacheDir, "klyro-single-${UUID.randomUUID()}")
     val recentOutput = mutableListOf<String>()
     try {
@@ -232,6 +233,7 @@ class BulkDownloadWorker(
       if (!work.mkdirs()) throw IOException("Could not create temporary download folder.")
       val request = YoutubeDLRequest(url).addOption("--no-playlist").addOption("--newline")
         .addOption("--concurrent-fragments", 2)
+        .addOption("--retries", 2).addOption("--fragment-retries", 2).addOption("--extractor-retries", 2)
         .addOption("-f", YtDlpFormatSelector.formatSelector(quality))
         .addOption("--merge-output-format", "mp4").addOption("--remux-video", "mp4")
         .also { request -> YtDlpFormatSelector.sortExpression(quality)?.let { request.addOption("-S", it) } }
@@ -241,7 +243,7 @@ class BulkDownloadWorker(
       val lastProgressAt = AtomicLong(0L)
       val lastNotificationAt = AtomicLong(0L)
       var lastPersistedPercent = -1
-      executeTracked(request, processId) { progress, eta, line ->
+      val reportProgress: (Float, Long, String) -> Unit = { progress, eta, line ->
         if (line.isNotBlank()) synchronized(recentOutput) {
           recentOutput += line.trim()
           if (recentOutput.size > 20) recentOutput.removeAt(0)
@@ -263,6 +265,24 @@ class BulkDownloadWorker(
               .notify(NOTIFICATION_ID, createJobNotification(applicationContext, "KLYRO Downloader", quality + " · " + percent + "% · ETA " + eta + "s", percent))
           }
         }
+      }
+      try {
+        executeTracked(request, processId, reportProgress)
+      } catch (error: Throwable) {
+        if (!YtDlpFormatSelector.isForbiddenError(error) || isStopped) throw error
+        // One alternate muxed-format attempt only; discard incomplete fragments first.
+        withContext(Dispatchers.IO) {
+          work.walkTopDown().filter { it.isFile && (it.name.endsWith(".part") || it.name.endsWith(".ytdl")) }
+            .forEach { it.delete() }
+        }
+        setProgress(Data.Builder().putString("stage", "Retrying with compatible format after HTTP 403")
+          .putString("current", url).putInt("downloadProgress", 0).build())
+        val fallback = YoutubeDLRequest(url).addOption("--no-playlist").addOption("--newline")
+          .addOption("--retries", 1).addOption("--fragment-retries", 1)
+          .addOption("-f", YtDlpFormatSelector.fallbackFormatSelector(quality))
+          .addOption("--merge-output-format", "mp4").addOption("--remux-video", "mp4")
+          .addOption("-o", File(work, "%(title).160B [%(id)s].%(ext)s").absolutePath)
+        executeTracked(fallback, processId + "-fallback", reportProgress)
       }
       setProgress(Data.Builder().putString("stage", "Verifying download").putString("current", url).build())
       val output = withContext(Dispatchers.IO) { findDownloadedMedia(work) }
