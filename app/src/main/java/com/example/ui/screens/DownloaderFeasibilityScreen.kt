@@ -109,6 +109,26 @@ fun DownloaderFeasibilityScreen() {
     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp)
   ) {
+    savedTranscript?.let { saved ->
+      Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.inverseSurface
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Text("Transcript exported", color = MaterialTheme.colorScheme.inverseOnSurface,
+            modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+          Text("View in files", color = MaterialTheme.colorScheme.inversePrimary,
+            modifier = Modifier.clickable { openInFiles(saved) })
+          Text("×", color = MaterialTheme.colorScheme.inverseOnSurface,
+            modifier = Modifier.clickable { savedTranscript = null })
+        }
+      }
+    }
     Text("YouTube Transcript", style = MaterialTheme.typography.headlineSmall)
     Text("Extract manual or auto-generated captions, preview them, and save a text file.", style = MaterialTheme.typography.bodyMedium)
     OutlinedTextField(
@@ -116,6 +136,23 @@ fun DownloaderFeasibilityScreen() {
       label = { Text("YouTube video URL") }, placeholder = { Text("https://youtu.be/...") },
       singleLine = true, enabled = !busy
     )
+    Text("Transcript cleanup & export", style = MaterialTheme.typography.titleMedium)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Checkbox(checked = includeTimestamps, onCheckedChange = { includeTimestamps = it }, enabled = !busy)
+      Text("Include timestamps")
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Checkbox(checked = mergeParagraphs, onCheckedChange = { mergeParagraphs = it }, enabled = !busy)
+      Text("Merge into clean paragraphs")
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Checkbox(checked = keepSoundTags, onCheckedChange = { keepSoundTags = it }, enabled = !busy)
+      Text("Keep [music] / [laughter] labels")
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Checkbox(checked = keepCensoredPlaceholders, onCheckedChange = { keepCensoredPlaceholders = it }, enabled = !busy)
+      Text("Keep [ __ ] censored placeholders")
+    }
     Text("Caption language", style = MaterialTheme.typography.titleMedium)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       listOf("en" to "English", "auto" to "Original / any").forEach { (code, label) ->
