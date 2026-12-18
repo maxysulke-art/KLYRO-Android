@@ -133,7 +133,11 @@ private fun publishOutput(context: Context, file: File, mime: String, relativeFo
     val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), relativeFolder)
     if (!folder.exists() && !folder.mkdirs()) throw IOException("Could not create Movies/${relativeFolder}/.")
     val destination = File(folder, file.name)
-    file.copyTo(destination, overwrite = true)
+    BufferedInputStream(file.inputStream(), 64 * 1024).use { input ->
+      BufferedOutputStream(destination.outputStream(), 64 * 1024).use { output ->
+        input.copyTo(output, 64 * 1024)
+      }
+    }
     if (!destination.isFile || destination.length() != file.length() || destination.length() <= 0L)
       throw IOException("Export verification failed: ${destination.absolutePath}")
     return destination.absolutePath
@@ -159,9 +163,13 @@ private fun publishOutput(context: Context, file: File, mime: String, relativeFo
   val uri = resolver.insert(collection, values)
     ?: throw IOException("Android could not create ${file.name} in $primaryDirectory/$exportFolder/.")
   try {
-    val copied = resolver.openOutputStream(uri, "w")?.use { output ->
-      file.inputStream().use { it.copyTo(output) }
-    } ?: throw IOException("Could not open export destination for ${file.name}.")
+    val copied = resolver.openOutputStream(uri, "w")?.use { rawOutput ->
+      BufferedOutputStream(rawOutput, 64 * 1024).use { output ->
+        BufferedInputStream(file.inputStream(), 64 * 1024).use { input ->
+          input.copyTo(output, 64 * 1024)
+        }.also { output.flush() }
+      }
+    } ?: throw IOException("Could not open export destination for " + file.name + ".")
     if (copied != file.length() || copied <= 0L) throw IOException("Export copy verification failed for ${file.name}.")
     if (resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) <= 0)
       throw IOException("Could not finalize export ${file.name}.")
