@@ -46,6 +46,7 @@ import androidx.work.WorkManager
 import com.example.data.BulkDownloadWorker
 import com.example.data.DownloadWorkerState
 import com.example.data.YtDlpFormatSelector
+import com.example.data.YouTubeUrlNormalizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -156,9 +157,8 @@ private fun SingleVideoDownloaderScreen() {
       enabled = !busy && url.isNotBlank(),
       modifier = Modifier.fillMaxWidth(),
       onClick = {
-        val clean = url.trim()
-        if (!clean.startsWith("https://") && !clean.startsWith("http://")) {
-          status = "Enter a valid YouTube HTTP(S) URL."
+        val clean = runCatching { YouTubeUrlNormalizer.normalize(url) }.getOrElse { error ->
+          status = error.message ?: "Enter a valid YouTube video URL."
           return@Button
         }
         val request = OneTimeWorkRequestBuilder<BulkDownloadWorker>()
