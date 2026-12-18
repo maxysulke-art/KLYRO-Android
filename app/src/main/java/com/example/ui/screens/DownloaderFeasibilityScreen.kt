@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
+import android.content.Intent
+import android.provider.DocumentsContract
+import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -32,24 +34,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import android.content.Intent
-import android.provider.DocumentsContract
-import android.widget.Toast
+import com.example.data.SavedTranscript
+import com.example.data.TranscriptFileExporter
+import com.example.data.YouTubeUrlNormalizer
+import com.example.data.YoutubeDlEngine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import com.example.data.TranscriptFileExporter
-import com.example.data.SavedTranscript
-import com.example.data.TranscriptFormatOptions
-import com.example.data.ErrorDetailsFormatter
-import com.example.data.YoutubeDlEngine
-import com.example.data.YouTubeUrlNormalizer
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.withContext
 
 @Composable
 fun DownloaderFeasibilityScreen() {
@@ -57,20 +54,14 @@ fun DownloaderFeasibilityScreen() {
   val clipboard = LocalClipboardManager.current
   val scope = rememberCoroutineScope()
   var url by remember { mutableStateOf("") }
-  var language by remember { mutableStateOf("en") }
   var engineReady by remember { mutableStateOf(false) }
   var busy by remember { mutableStateOf(false) }
   var extractionJob by remember { mutableStateOf<Job?>(null) }
   var status by remember { mutableStateOf("Preparing transcript extractor…") }
-  var errorDetails by remember { mutableStateOf("") }
+  var diagnostic by remember { mutableStateOf("") }
   var transcript by remember { mutableStateOf("") }
   var savedPath by remember { mutableStateOf("") }
   var savedTranscript by remember { mutableStateOf<SavedTranscript?>(null) }
-  var includeTimestamps by remember { mutableStateOf(true) }
-  var mergeParagraphs by remember { mutableStateOf(false) }
-  var keepSoundTags by remember { mutableStateOf(true) }
-  var keepCensoredPlaceholders by remember { mutableStateOf(true) }
-  var captionSource by remember { mutableStateOf("YouTube captions") }
 
   LaunchedEffect(savedTranscript?.uri) {
     if (savedTranscript != null) {
@@ -105,11 +96,12 @@ fun DownloaderFeasibilityScreen() {
     status = try {
       withContext(Dispatchers.IO) { YoutubeDlEngine.initialize(context.applicationContext) }
       engineReady = true
-      "Ready. Paste a YouTube URL to extract its captions."
+      "Ready. Paste a YouTube URL."
     } catch (cancelled: CancellationException) {
       throw cancelled
     } catch (error: Throwable) {
-      "Downloader engine could not start: ${error.message ?: "unknown error"}"
+      diagnostic = error.message ?: error.javaClass.simpleName
+      "Transcript extractor could not start."
     }
   }
 
@@ -128,100 +120,72 @@ fun DownloaderFeasibilityScreen() {
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-          Text("Transcript exported", color = MaterialTheme.colorScheme.inverseOnSurface,
-            modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-          Text("View in files", color = MaterialTheme.colorScheme.inversePrimary,
-            modifier = Modifier.clickable { openInFiles(saved) })
-          Text("×", color = MaterialTheme.colorScheme.inverseOnSurface,
-            modifier = Modifier.clickable { savedTranscript = null })
+          Text(
+            "Transcript exported",
+            color = MaterialTheme.colorScheme.inverseOnSurface,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.labelLarge
+          )
+          Text(
+            "View in files",
+            color = MaterialTheme.colorScheme.inversePrimary,
+            modifier = Modifier.clickable { openInFiles(saved) }
+          )
+          Text(
+            "×",
+            color = MaterialTheme.colorScheme.inverseOnSurface,
+            modifier = Modifier.clickable { savedTranscript = null }
+          )
         }
       }
     }
+
     Text("YouTube Transcript", style = MaterialTheme.typography.headlineSmall)
-    Text("Extract manual or auto-generated captions, preview them, and save a text file.", style = MaterialTheme.typography.bodyMedium)
     OutlinedTextField(
-      value = url, onValueChange = { url = it }, modifier = Modifier.fillMaxWidth(),
-      label = { Text("YouTube video URL") }, placeholder = { Text("https://youtu.be/...") },
-      singleLine = true, enabled = !busy
+      value = url,
+      onValueChange = { url = it },
+      modifier = Modifier.fillMaxWidth(),
+      label = { Text("YouTube video URL") },
+      placeholder = { Text("https://youtu.be/...") },
+      singleLine = true,
+      enabled = !busy
     )
-    Text("Transcript cleanup & export", style = MaterialTheme.typography.titleMedium)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Checkbox(checked = includeTimestamps, onCheckedChange = { includeTimestamps = it }, enabled = !busy)
-      Text("Include timestamps")
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Checkbox(checked = mergeParagraphs, onCheckedChange = { mergeParagraphs = it }, enabled = !busy)
-      Text("Merge into clean paragraphs")
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Checkbox(checked = keepSoundTags, onCheckedChange = { keepSoundTags = it }, enabled = !busy)
-      Text("Keep [music] / [laughter] labels")
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Checkbox(checked = keepCensoredPlaceholders, onCheckedChange = { keepCensoredPlaceholders = it }, enabled = !busy)
-      Text("Keep [ __ ] censored placeholders")
-    }
-    Text("Caption language", style = MaterialTheme.typography.titleMedium)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      listOf("en" to "English", "auto" to "Original / any").forEach { (code, label) ->
-        if (language == code) Button(onClick = { language = code }, enabled = !busy) { Text(label) }
-        else OutlinedButton(onClick = { language = code }, enabled = !busy) { Text(label) }
-      }
-    }
+
     Button(
       enabled = engineReady && !busy && url.isNotBlank(),
       modifier = Modifier.fillMaxWidth(),
       onClick = {
         busy = true
         transcript = ""
-        errorDetails = ""
+        diagnostic = ""
         savedPath = ""
-        status = "Validating YouTube URL…"
+        status = "Starting yt-dlp…"
         extractionJob = scope.launch {
           try {
-            status = "Validating YouTube URL…"
             val normalizedUrl = YouTubeUrlNormalizer.normalize(url)
-            status = "Checking manual and auto-generated captions…"
-            var selectedSource = "YouTube captions"
+            status = "Extracting transcript…"
             transcript = withContext(Dispatchers.IO) {
-              YoutubeDlEngine.fetchTranscript(
-                context.applicationContext,
-                normalizedUrl,
-                language,
-                TranscriptFormatOptions(includeTimestamps, mergeParagraphs, keepSoundTags, keepCensoredPlaceholders)
-              ) { line ->
-                if (line.startsWith("Requesting one ")) selectedSource = line
-                scope.launch {
-                  when {
-                    line.contains("Checking captions") -> status = "Checking captions…"
-                    line.contains("Downloading") -> status = "Downloading captions…"
-                    line.contains("Formatting") -> status = "Formatting transcript…"
-                  }
-                }
+              YoutubeDlEngine.fetchTranscript(context.applicationContext, normalizedUrl) { line ->
+                scope.launch { status = line }
               }
             }
-            captionSource = selectedSource
-            status = "Transcript ready · " + selectedSource
+            status = "Transcript ready."
           } catch (cancelled: CancellationException) {
             status = "Extraction cancelled."
           } catch (error: Throwable) {
-            errorDetails = ErrorDetailsFormatter.format(error)
-            val message = error.message.orEmpty()
-            status = when {
-              message.contains("no captions", true) -> "This video does not provide captions in the available languages."
-              message.contains("timed out", true) -> "Caption extraction timed out. Check your connection and try again."
-              message.contains("429") || message.contains("rate-limit", true) -> "YouTube is temporarily rate-limiting requests (HTTP 429). Wait and try again."
-              message.contains("Only YouTube", true) || message.contains("valid YouTube", true) -> message
-              message.contains("403") || message.contains("forbidden", true) -> "YouTube refused the caption request. Try again later."
-              else -> "Could not extract captions: ${message.ifBlank { "please check the URL and try again." }}"
-            }
+            diagnostic = generateSequence(error) { it.cause }
+              .mapNotNull { it.message?.takeIf(String::isNotBlank) }
+              .distinct()
+              .joinToString("\n\n")
+              .ifBlank { error.javaClass.simpleName }
+            status = "Transcript extraction failed."
           } finally {
             busy = false
             extractionJob = null
           }
         }
       }
-    ) { Text(if (transcript.isNotBlank()) "Apply cleanup" else "Get transcript") }
+    ) { Text("Get transcript") }
 
     if (busy) {
       Row(
@@ -232,25 +196,17 @@ fun DownloaderFeasibilityScreen() {
         CircularProgressIndicator()
         Text(status, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         OutlinedButton(onClick = {
-          // Reset immediately; coroutine cancellation also destroys the active yt-dlp process.
           extractionJob?.cancel()
-          extractionJob = null
-          transcript = ""
-          busy = false
-          status = "Extraction cancelled."
+          status = "Cancelling…"
         }) { Text("Cancel") }
       }
+    } else {
+      Text(status, style = MaterialTheme.typography.bodyMedium)
     }
-    Text(status, style = MaterialTheme.typography.bodyMedium)
-    if (errorDetails.isNotBlank()) {
+
+    if (diagnostic.isNotBlank()) {
       Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.errorContainer) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(errorDetails, style = MaterialTheme.typography.bodySmall)
-          OutlinedButton(onClick = {
-            clipboard.setText(AnnotatedString(errorDetails))
-            status = "Full error details copied."
-          }) { Text("Copy full error details") }
-        }
+        Text(diagnostic, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
       }
     }
 
@@ -271,7 +227,7 @@ fun DownloaderFeasibilityScreen() {
         OutlinedButton(
           onClick = {
             clipboard.setText(AnnotatedString(transcript))
-            status = "Transcript copied to clipboard."
+            status = "Transcript copied."
           },
           modifier = Modifier.weight(1f)
         ) { Text("Copy") }
@@ -280,15 +236,15 @@ fun DownloaderFeasibilityScreen() {
             busy = true
             scope.launch {
               try {
-                val id = Regex("(?:v=|youtu\\.be/|/shorts/)([A-Za-z0-9_-]{6,})")
-                  .find(url)?.groupValues?.getOrNull(1) ?: "video"
+                val normalizedUrl = YouTubeUrlNormalizer.normalize(url)
+                val id = Regex("(?:v=|youtu\\.be/)([A-Za-z0-9_-]{6,})")
+                  .find(normalizedUrl)?.groupValues?.getOrNull(1) ?: "video"
                 val exportedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", Locale.getDefault()).format(Date())
                 val header = buildString {
                   appendLine("KLYRO TRANSCRIPT EXPORT")
-                  appendLine("Video ID: " + id)
-                  appendLine("Source URL: " + url.trim())
-                  appendLine("Caption source/type: " + captionSource)
-                  appendLine("Exported: " + exportedAt)
+                  appendLine("Video ID: $id")
+                  appendLine("Source URL: $normalizedUrl")
+                  appendLine("Exported: $exportedAt")
                   appendLine()
                 }
                 val saved = withContext(Dispatchers.IO) {
@@ -296,11 +252,11 @@ fun DownloaderFeasibilityScreen() {
                 }
                 savedTranscript = saved
                 savedPath = saved.savedPath
-                status = "Transcript exported: " + saved.savedPath
+                status = "Transcript exported."
               } catch (cancelled: CancellationException) {
                 throw cancelled
               } catch (error: Throwable) {
-                status = "Could not save transcript: ${error.message ?: "storage error"}"
+                status = "Could not export transcript: ${error.message ?: "storage error"}"
               } finally {
                 busy = false
               }
@@ -310,11 +266,9 @@ fun DownloaderFeasibilityScreen() {
           modifier = Modifier.weight(1f)
         ) { Text("Export .txt") }
       }
-      if (savedPath.isNotBlank()) Text("Saved to $savedPath", style = MaterialTheme.typography.bodySmall)
-      Text(
-        "Higher-quality audio transcription is not enabled in this build. YouTube captions remain the fast/free path; a Whisper or hosted transcription option would need a separate runtime or service.",
-        style = MaterialTheme.typography.bodySmall
-      )
+      if (savedPath.isNotBlank()) {
+        Text("Saved to $savedPath", style = MaterialTheme.typography.bodySmall)
+      }
     }
   }
 }
