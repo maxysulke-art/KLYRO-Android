@@ -187,7 +187,7 @@ fun DownloaderFeasibilityScreen() {
       }
     ) { Text("Get transcript") }
 
-    if (busy) {
+    if (busy && extractionJob != null) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -199,6 +199,11 @@ fun DownloaderFeasibilityScreen() {
           extractionJob?.cancel()
           status = "Cancelling…"
         }) { Text("Cancel") }
+      }
+    } else if (busy) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        CircularProgressIndicator()
+        Text(status, style = MaterialTheme.typography.bodyMedium)
       }
     } else {
       Text(status, style = MaterialTheme.typography.bodyMedium)
