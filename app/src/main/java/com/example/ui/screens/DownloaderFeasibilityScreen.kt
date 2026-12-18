@@ -43,6 +43,7 @@ import com.example.data.TranscriptFileExporter
 import com.example.data.SavedTranscript
 import com.example.data.TranscriptFormatOptions
 import com.example.data.YoutubeDlEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -100,7 +101,9 @@ fun DownloaderFeasibilityScreen() {
       withContext(Dispatchers.IO) { YoutubeDlEngine.initialize(context.applicationContext) }
       engineReady = true
       "Ready. Paste a YouTube URL to extract its captions."
-    } catch (error: Exception) {
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (error: Throwable) {
       "Downloader engine could not start: ${error.message ?: "unknown error"}"
     }
   }
@@ -183,7 +186,9 @@ fun DownloaderFeasibilityScreen() {
             }
             captionSource = selectedSource
             status = "Transcript ready · " + selectedSource
-          } catch (error: Exception) {
+          } catch (cancelled: CancellationException) {
+            throw cancelled
+          } catch (error: Throwable) {
             val message = error.message.orEmpty()
             status = when {
               message.contains("no captions", true) -> "This video does not provide captions in the available languages."
@@ -243,7 +248,9 @@ fun DownloaderFeasibilityScreen() {
                 savedTranscript = saved
                 savedPath = saved.savedPath
                 status = "Transcript exported: " + saved.savedPath
-              } catch (error: Exception) {
+              } catch (cancelled: CancellationException) {
+                throw cancelled
+              } catch (error: Throwable) {
                 status = "Could not save transcript: ${error.message ?: "storage error"}"
               } finally {
                 busy = false
