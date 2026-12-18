@@ -44,6 +44,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.example.data.BulkDownloadWorker
+import com.example.data.DownloadWorkerState
 import com.example.data.YtDlpFormatSelector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -109,7 +110,7 @@ private fun SingleVideoDownloaderScreen() {
           status = when (info.state) {
             WorkInfo.State.SUCCEEDED -> data.getString("summary") ?: "Download complete."
             WorkInfo.State.FAILED -> YtDlpFormatSelector.friendlyError(data.getString("error").orEmpty())
-            WorkInfo.State.CANCELLED -> "Download cancelled."
+            WorkInfo.State.CANCELLED -> DownloadWorkerState.terminalMessage(info.state.name)
             else -> info.state.name
           }
           savedPath = data.getString("savedPath").orEmpty()
