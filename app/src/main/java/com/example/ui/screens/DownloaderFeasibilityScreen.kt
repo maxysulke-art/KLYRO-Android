@@ -77,17 +77,18 @@ fun DownloaderFeasibilityScreen() {
     val fileIntent = Intent(Intent.ACTION_VIEW).setDataAndType(saved.uri, "text/plain")
       .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     try {
-      if (fileIntent.resolveActivity(context.packageManager) != null) {
-        context.startActivity(fileIntent)
-      } else {
+      context.startActivity(fileIntent)
+    } catch (_: android.content.ActivityNotFoundException) {
+      try {
         val folderUri = DocumentsContract.buildDocumentUri(
           "com.android.externalstorage.documents", "primary:Download/KLYRO/Exports"
         )
-        val folderIntent = Intent(Intent.ACTION_VIEW).setDataAndType(
-          folderUri, "vnd.android.document/directory"
-        ).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        if (folderIntent.resolveActivity(context.packageManager) != null) context.startActivity(folderIntent)
-        else Toast.makeText(context, "Saved in Downloads/KLYRO/Exports", Toast.LENGTH_LONG).show()
+        context.startActivity(
+          Intent(Intent.ACTION_VIEW).setDataAndType(folderUri, "vnd.android.document/directory")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        )
+      } catch (_: Exception) {
+        Toast.makeText(context, "Saved in Downloads/KLYRO/Exports", Toast.LENGTH_LONG).show()
       }
     } catch (_: Exception) {
       Toast.makeText(context, "Saved in Downloads/KLYRO/Exports", Toast.LENGTH_LONG).show()
@@ -137,7 +138,7 @@ fun DownloaderFeasibilityScreen() {
     )
     Text("Transcript cleanup & export", style = MaterialTheme.typography.titleMedium)
     Row(verticalAlignment = Alignment.CenterVertically) {
-      Checkbox(checked = includeTimestamps, onCheckedChange = { includeTimestamps = it }, enabled = !busy)
+      Checkbox(checked = includeTimestamps, onCheckedChange = { includeTimestamps = it }, enabled = !busy && transcript.isBlank())
       Text("Include timestamps")
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
