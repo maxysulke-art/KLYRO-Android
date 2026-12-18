@@ -5,6 +5,8 @@ import com.example.data.TranscriptFormatter
 import com.example.data.YouTubeUrlNormalizer
 import com.example.data.TranscriptExtractionPhase
 import com.example.data.TranscriptExtractionState
+import com.example.data.ErrorDetailsFormatter
+import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,6 +24,21 @@ class YouTubeTranscriptSafetyTest {
       YouTubeUrlNormalizer.normalize("www.youtube.com/watch?v=abcDEF12345"))
     assertEquals("https://www.youtube.com/watch?v=abcDEF12345",
       YouTubeUrlNormalizer.normalize("://youtu.be/abcDEF12345?feature=share"))
+  }
+
+  @Test fun stripsQuotesAndMalformedSchemePrefixes() {
+    assertEquals("https://www.youtube.com/watch?v=abcDEF12345",
+      YouTubeUrlNormalizer.normalize("'://youtu.be/abcDEF12345?feature=share'"))
+    assertEquals("https://www.youtube.com/watch?v=abcDEF12345",
+      YouTubeUrlNormalizer.normalize("'https://www.youtube.com/watch?v=abcDEF12345'"))
+  }
+
+  @Test fun fullErrorFormattingDoesNotTruncateLongDiagnostics() {
+    val error = IOException("diagnostic-" + "x".repeat(12_000))
+    val formatted = ErrorDetailsFormatter.format(error)
+    assertTrue(formatted.length > 12_000)
+    assertTrue(formatted.contains("diagnostic-"))
+    assertTrue(formatted.endsWith("x".repeat(12_000)))
   }
 
   @Test fun rejectsNonYoutubeHosts() {
