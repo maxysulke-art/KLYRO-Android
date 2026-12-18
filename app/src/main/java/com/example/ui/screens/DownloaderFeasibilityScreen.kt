@@ -228,11 +228,21 @@ fun DownloaderFeasibilityScreen() {
               try {
                 val id = Regex("(?:v=|youtu\\.be/|/shorts/)([A-Za-z0-9_-]{6,})")
                   .find(url)?.groupValues?.getOrNull(1) ?: "video"
-                val saved = withContext(Dispatchers.IO) {
-                  TranscriptFileExporter.save(context.applicationContext, transcript, id)
+                val exportedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", Locale.getDefault()).format(Date())
+                val header = buildString {
+                  appendLine("KLYRO TRANSCRIPT EXPORT")
+                  appendLine("Video ID: " + id)
+                  appendLine("Source URL: " + url.trim())
+                  appendLine("Caption source/type: " + captionSource)
+                  appendLine("Exported: " + exportedAt)
+                  appendLine()
                 }
+                val saved = withContext(Dispatchers.IO) {
+                  TranscriptFileExporter.save(context.applicationContext, header + transcript, id)
+                }
+                savedTranscript = saved
                 savedPath = saved.savedPath
-                status = "Transcript saved: ${saved.savedPath}"
+                status = "Transcript exported: " + saved.savedPath
               } catch (error: Exception) {
                 status = "Could not save transcript: ${error.message ?: "storage error"}"
               } finally {
@@ -245,6 +255,10 @@ fun DownloaderFeasibilityScreen() {
         ) { Text("Export .txt") }
       }
       if (savedPath.isNotBlank()) Text("Saved to $savedPath", style = MaterialTheme.typography.bodySmall)
+      Text(
+        "Higher-quality audio transcription is not enabled in this build. YouTube captions remain the fast/free path; a Whisper or hosted transcription option would need a separate runtime or service.",
+        style = MaterialTheme.typography.bodySmall
+      )
     }
   }
 }
