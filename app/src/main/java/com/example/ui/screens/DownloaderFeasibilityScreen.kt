@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -18,18 +20,29 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import android.content.Intent
+import android.provider.DocumentsContract
+import android.widget.Toast
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.example.data.TranscriptFileExporter
+import com.example.data.SavedTranscript
+import com.example.data.TranscriptFormatOptions
 import com.example.data.YoutubeDlEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,6 +60,40 @@ fun DownloaderFeasibilityScreen() {
   var status by remember { mutableStateOf("Preparing transcript extractor…") }
   var transcript by remember { mutableStateOf("") }
   var savedPath by remember { mutableStateOf("") }
+  var savedTranscript by remember { mutableStateOf<SavedTranscript?>(null) }
+  var includeTimestamps by remember { mutableStateOf(true) }
+  var mergeParagraphs by remember { mutableStateOf(false) }
+  var keepSoundTags by remember { mutableStateOf(true) }
+  var keepCensoredPlaceholders by remember { mutableStateOf(true) }
+  var captionSource by remember { mutableStateOf("YouTube captions") }
+
+  LaunchedEffect(savedTranscript?.uri) {
+    if (savedTranscript != null) {
+      delay(6_000)
+      savedTranscript = null
+    }
+  }
+
+  fun openInFiles(saved: SavedTranscript) {
+    val fileIntent = Intent(Intent.ACTION_VIEW).setDataAndType(saved.uri, "text/plain")
+      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    try {
+      if (fileIntent.resolveActivity(context.packageManager) != null) {
+        context.startActivity(fileIntent)
+      } else {
+        val folderUri = DocumentsContract.buildDocumentUri(
+          "com.android.externalstorage.documents", "primary:Download/KLYRO/Exports"
+        )
+        val folderIntent = Intent(Intent.ACTION_VIEW).setDataAndType(
+          folderUri, "vnd.android.document/directory"
+        ).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (folderIntent.resolveActivity(context.packageManager) != null) context.startActivity(folderIntent)
+        else Toast.makeText(context, "Saved in Downloads/KLYRO/Exports", Toast.LENGTH_LONG).show()
+      }
+    } catch (_: Exception) {
+      Toast.makeText(context, "Saved in Downloads/KLYRO/Exports", Toast.LENGTH_LONG).show()
+    }
+  }
 
   LaunchedEffect(Unit) {
     status = try {
