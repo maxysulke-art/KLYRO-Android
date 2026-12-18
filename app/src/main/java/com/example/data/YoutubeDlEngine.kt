@@ -260,7 +260,7 @@ object YoutubeDlEngine {
           else -> 0
         }
         if (status !in setOf(403, 429) || attempt == 2) {
-          if (status == 429) throw IOException("YouTube rate-limited the caption request (HTTP 429) after 3 bounded attempts. Wait before trying again.", error)
+          if (status == 429) throw IOException("Caption request received HTTP 429 after 3 bounded attempts. Wait before trying again.", error)
           if (status == 403) throw IOException("YouTube refused the caption request (HTTP 403) after 3 bounded attempts. Try again later.", error)
           throw IOException("Caption request failed: ${error.message ?: error.javaClass.simpleName}", error)
         }
