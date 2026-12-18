@@ -195,10 +195,24 @@ object YoutubeDlEngine {
       .addOption("--skip-download")
       .addOption("--dump-single-json")
       .addOption("--no-warnings")
-    val output = executeCaptionStep(request).out
-    val jsonStart = output.indexOf('{')
+    var lastFailure: Throwable? = null
+    var output: String? = null
+    for (attempt in 0..2) {
+      try {
+        output = executeCaptionStep(request).out
+        break
+      } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+      } catch (error: Throwable) {
+        lastFailure = error
+        if ((!isRateLimit(error) && !isHttpForbidden(error)) || attempt == 2) throw error
+        delay(1_000L * (attempt + 1))
+      }
+    }
+    val response = output ?: throw IOException("Video metadata request did not complete.", lastFailure)
+    val jsonStart = response.indexOf('{')
     if (jsonStart < 0) throw IOException("yt-dlp returned no video metadata.")
-    return JSONObject(output.substring(jsonStart))
+    return JSONObject(response.substring(jsonStart))
   }
 
   private suspend fun runYtDlpCaptionRequest(
