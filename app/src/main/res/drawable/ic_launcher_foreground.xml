@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/klyro_icon_fg_1797077793933"
+        android:drawable="@drawable/klyro_launcher_foreground"
         android:gravity="center" />
 </layer-list>
